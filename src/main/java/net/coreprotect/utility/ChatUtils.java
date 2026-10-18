@@ -1,5 +1,6 @@
 package net.coreprotect.utility;
 
+import net.coreprotect.config.Config;
 import net.coreprotect.language.Phrase;
 import net.coreprotect.language.Selector;
 import org.bukkit.command.ConsoleCommandSender;
@@ -45,7 +46,14 @@ public class ChatUtils {
     private static String getCoordinateComponent(String command, int worldId, int x, int y, int z, String display) {
         StringBuilder message = new StringBuilder(Chat.COMPONENT_TAG_OPEN + Chat.COMPONENT_COMMAND);
         DecimalFormat decimalFormat = COORDINATE_DECIMAL_FORMAT.get();
-        String commandText = "/" + command + " teleport wid:" + worldId + " " + decimalFormat.format(x + 0.50) + " " + y + " " + decimalFormat.format(z + 0.50);
+        String teleportCommand = Config.getGlobal().TELEPORT_COMMAND;
+        String commandText;
+        if (teleportCommand.isEmpty()) {
+            commandText = "/" + command + " teleport wid:" + worldId + " " + decimalFormat.format(x + 0.50) + " " + y + " " + decimalFormat.format(z + 0.50);
+        }
+        else {
+            commandText = "/" + teleportCommand.replace("{world}", WorldUtils.getWorldName(worldId)).replace("{x}", decimalFormat.format(x + 0.50)).replace("{y}", Integer.toString(y)).replace("{z}", decimalFormat.format(z + 0.50));
+        }
         message.append("|").append(Chat.escapeComponent(commandText)).append("|");
         message.append(Chat.escapeComponentTags(display));
 
