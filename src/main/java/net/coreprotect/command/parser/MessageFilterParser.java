@@ -194,7 +194,7 @@ public final class MessageFilterParser {
                 || normalized.equals("#v") || normalized.equals("#verbose") || normalized.equals("#silent")
                 || normalized.equals("#container") || normalized.equals("#preview") || normalized.equals("#preview_cancel") || normalized.equals("#preview-cancel")
                 || normalized.equals("#chat") || normalized.equals("#ui")
-                || RollbackStateParser.isModifier(normalized);
+                || RollbackStateParser.isModifier(normalized) || UserParser.isPlayersOnlyModifier(normalized);
     }
 
     private static String normalize(String raw) {
