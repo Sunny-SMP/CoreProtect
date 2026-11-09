@@ -71,6 +71,7 @@ import net.coreprotect.model.lookup.LookupSummaryPage;
 import net.coreprotect.model.lookup.LookupSummaryRow;
 import net.coreprotect.services.CoreProtectRuntime;
 import net.coreprotect.utility.BlockUtils;
+import net.coreprotect.model.lookup.NonPlayerUsers;
 import net.coreprotect.utility.Chat;
 import net.coreprotect.utility.ChatMessage;
 import net.coreprotect.utility.ChatUtils;
@@ -263,7 +264,7 @@ public class StandardLookupThread implements Runnable {
                 }
                 if (exists) {
                     for (String check : excludedUsers) {
-                        if (!check.equals("#global") && !check.equals("#hopper")) {
+                        if (!check.equals("#global") && !check.equals("#hopper") && !NonPlayerUsers.isToken(check)) {
                             exists = UserStatement.findId(connection, check) >= 0;
                             if (!exists) {
                                 baduser = check;

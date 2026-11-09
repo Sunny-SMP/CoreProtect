@@ -206,7 +206,7 @@ public class LookupCommand {
         Map<Object, Boolean> argExclude = errorSink == null
                 ? CommandParser.parseExcluded(player, args, argAction)
                 : CommandParser.parseExcluded(player, args, argAction, errorSink);
-        List<String> argExcludeUsers = CommandParser.parseExcludedUsers(player, args);
+        List<String> argExcludeUsers = CommandParser.parseExcludedUsersWithPlayersOnly(player, args);
         long[] argTime = requestedTime.sortedSeconds();
         long startTime = argTime[0];
         long endTime = argTime[1];

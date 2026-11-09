@@ -40,6 +40,7 @@ import net.coreprotect.language.Phrase;
 import net.coreprotect.language.Selector;
 import net.coreprotect.model.action.EntityActionFilter;
 import net.coreprotect.model.action.LookupActions;
+import net.coreprotect.model.lookup.NonPlayerUsers;
 import net.coreprotect.model.lookup.StandardLookupRequest;
 import net.coreprotect.model.rollback.RollbackRowSnapshot;
 import net.coreprotect.model.rollback.SavedOrigin;
@@ -144,7 +145,7 @@ public class RollbackRestoreCommand {
         Map<Object, Boolean> argExclude = useDefaultChat
                 ? CommandParser.parseExcluded(player, args, argAction)
                 : CommandParser.parseExcluded(player, args, argAction, sink);
-        List<String> argExcludeUsers = CommandParser.parseExcludedUsers(player, args);
+        List<String> argExcludeUsers = CommandParser.parseExcludedUsersWithPlayersOnly(player, args);
         String ts = requestedTime.description();
         long[] argTime = requestedTime.sortedSeconds();
         long startTime = argTime[0];
@@ -532,7 +533,7 @@ public class RollbackRestoreCommand {
                                 }
                                 if (exists) {
                                     for (String check : euserlist) {
-                                        if (!check.equals("#global") && !check.equals("#hopper")) {
+                                        if (!check.equals("#global") && !check.equals("#hopper") && !NonPlayerUsers.isToken(check)) {
                                             exists = PlayerLookup.playerExists(connection, check);
                                             if (!exists) {
                                                 baduser = check;
