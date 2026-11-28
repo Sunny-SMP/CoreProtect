@@ -94,11 +94,8 @@ public class MaterialUtils {
             if (net.coreprotect.bukkit.BukkitAdapter.ADAPTER != null) {
                 name = net.coreprotect.bukkit.BukkitAdapter.ADAPTER.parseLegacyName(name);
             }
+            // Never fall back to Material.getMaterial(name, true): it resolves legacy materials and loads Bukkit's legacy support
             material = Material.getMaterial(name);
-
-            if (material == null && Material.getMaterial(Material.LEGACY_PREFIX + name) != null) {
-                material = Material.getMaterial(name, true);
-            }
         }
 
         return material;

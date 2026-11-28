@@ -425,7 +425,7 @@ public class Bukkit_v1_21 extends Bukkit_v1_20 {
 
     private static void addMaterialsEndingWith(Set<Material> materials, String suffix) {
         for (Material material : Material.values()) {
-            if (material.name().endsWith(suffix)) {
+            if (!material.name().startsWith("LEGACY_") && material.name().endsWith(suffix)) {
                 materials.add(material);
             }
         }
