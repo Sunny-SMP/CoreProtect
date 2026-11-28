@@ -2,12 +2,16 @@ package net.coreprotect.command;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.bukkit.Bukkit;
@@ -37,7 +41,12 @@ public class TabHandler implements TabCompleter {
     private static final String[] PARAMS = new String[] { "user:", "time:", "radius:", "action:", "include:", "exclude:", "filter:", "#container" };
     private static final String[] ACTIONS = new String[] { "block", "+block", "-block", "click", "kill", "spawn", "+container", "-container", "container", "chat", "command", "+inventory", "-inventory", "inventory", "item", "+item", "-item", "sign", "session", "+session", "-session", "username", "death" };
     private static final String[] NUMBERS = new String[] { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9" };
-    private static final String[] TIMES = new String[] { "w", "d", "h", "m", "s" };
+    private static final String[] TIMES = new String[] { "y", "mo", "w", "d", "h", "m", "s" };
+    // Same token as TimeParser.DURATION_TOKEN
+    private static final Pattern TIME_TOKEN = Pattern.compile("([0-9]*\\.?[0-9]+)(mo|[ywdhms])");
+    private static final Pattern RADIUS_AMOUNT = Pattern.compile("[0-9]*(x[0-9]*){0,2}");
+    private static final List<String> PURGE_ACTIONS = Collections.singletonList("kill");
+    private static final Pattern PARTIAL_AMOUNT = Pattern.compile("[0-9]*\\.?[0-9]*");
     private static final String[] MATERIAL_PREFIXES = {
             "i:", "include:", "item:", "items:", "b:", "block:", "blocks:", "type:", "e:", "exclude:"
     };
@@ -54,8 +63,9 @@ public class TabHandler implements TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command cmd, String label, String[] args) {
-        if (!(sender instanceof Player) || args.length == 0) {
-            return null;
+        // Never return null: Bukkit treats null as "suggest online player names"
+        if (args.length == 0) {
+            return Collections.emptyList();
         }
 
         if (args.length == 1) {
@@ -63,7 +73,8 @@ public class TabHandler implements TabCompleter {
         }
 
         String argument0 = args[0].toLowerCase(Locale.ROOT);
-        String currentArg = args[args.length - 1].toLowerCase(Locale.ROOT).trim();
+        String rawCurrentArg = args[args.length - 1].trim();
+        String currentArg = rawCurrentArg.toLowerCase(Locale.ROOT);
         String lastArg = args.length > 1 ? args[args.length - 2].toLowerCase(Locale.ROOT).trim() : "";
 
         if (isUiFlagPrefix(lastArg, currentArg) && !hasLookupCommand(argument0, sender)
@@ -88,22 +99,22 @@ public class TabHandler implements TabCompleter {
 
         // Handle param-specific completions
         if (isActionParam(lastArg, currentArg) && hasActionOrMaterialPermission(argument0, sender)) {
-            return handleActionParamCompletions(currentArg, lastArg, argument0);
+            return handleActionParamCompletions(rawCurrentArg, argument0);
         }
         else if (isUserParam(lastArg, currentArg) && hasLookupPermission(argument0, sender)) {
-            return handleUserParamCompletions(currentArg);
+            return handleUserParamCompletions(rawCurrentArg);
         }
         else if (isTimeParam(lastArg, currentArg) && hasTimePermission(argument0, sender)) {
-            return handleTimeParamCompletions(currentArg, lastArg);
+            return handleTimeParamCompletions(currentArg);
         }
         else if (isPageParam(lastArg, currentArg) && hasPagePermission(sender)) {
             return handlePageParamCompletions(currentArg);
         }
         else if (!fixedNear && isRadiusParam(lastArg, currentArg) && hasRadiusPermission(argument0, sender)) {
-            return handleRadiusParamCompletions(currentArg, lastArg, argument0);
+            return handleRadiusParamCompletions(currentArg, argument0);
         }
         else if (isMaterialParam(lastArg, currentArg) && hasActionOrMaterialPermission(argument0, sender)) {
-            return handleMaterialParamCompletions(currentArg, lastArg);
+            return handleMaterialParamCompletions(rawCurrentArg);
         }
         else if (args.length == 2) {
             return handleSecondArgCompletions(sender, argument0, args[1], paramState);
@@ -122,7 +133,7 @@ public class TabHandler implements TabCompleter {
             return StringUtil.copyPartialMatches(currentArg, Arrays.asList(UI_FLAGS), new ArrayList<>(UI_FLAGS.length));
         }
 
-        return Arrays.asList("");
+        return Collections.emptyList();
     }
 
     private List<String> getHelpTopics(CommandSender sender) {
@@ -253,17 +264,15 @@ public class TabHandler implements TabCompleter {
     }
 
     private boolean isActionParam(String lastArg, String currentArg) {
-        return lastArg.equals("a:") || lastArg.equals("action:") || currentArg.startsWith("a:") || currentArg.startsWith("action:");
+        return isParam(lastArg, currentArg, "a:", "action:");
     }
 
     private boolean isUserParam(String lastArg, String currentArg) {
-        int separator = currentArg.indexOf(':');
-        String key = separator < 0 ? lastArg : currentArg.substring(0, separator + 1);
-        return key.equals("u:") || key.equals("user:") || key.equals("users:") || key.equals("p:");
+        return isParam(lastArg, currentArg, "u:", "user:", "users:", "p:");
     }
 
     private boolean isTimeParam(String lastArg, String currentArg) {
-        return lastArg.equals("t:") || lastArg.equals("time:") || currentArg.startsWith("t:") || currentArg.startsWith("time:");
+        return isParam(lastArg, currentArg, "t:", "time:");
     }
 
     private boolean isPageParam(String lastArg, String currentArg) {
@@ -271,12 +280,23 @@ public class TabHandler implements TabCompleter {
     }
 
     private boolean isRadiusParam(String lastArg, String currentArg) {
-        return lastArg.equals("r:") || lastArg.equals("radius:") || currentArg.startsWith("r:") || currentArg.startsWith("radius:");
+        return isParam(lastArg, currentArg, "r:", "radius:");
     }
 
     private boolean isMaterialParam(String lastArg, String currentArg) {
-        for (String prefix : MATERIAL_PREFIXES) {
-            if (lastArg.equals(prefix) || currentArg.startsWith(prefix)) {
+        return isParam(lastArg, currentArg, MATERIAL_PREFIXES);
+    }
+
+    /**
+     * Finds the key the current token belongs to: its own "key:" prefix, or, for a token without a colon, the
+     * previous token (the split form "key: value"). Checking the previous token only in that case stops a bare
+     * "a:" from claiming a following "t:..." token.
+     */
+    private static boolean isParam(String lastArg, String currentArg, String... keys) {
+        int separator = currentArg.indexOf(':');
+        String key = separator < 0 ? lastArg : currentArg.substring(0, separator + 1);
+        for (String candidate : keys) {
+            if (key.equals(candidate)) {
                 return true;
             }
         }
@@ -370,148 +390,187 @@ public class TabHandler implements TabCompleter {
         return state;
     }
 
-    private List<String> handleActionParamCompletions(String currentArg, String lastArg, String baseCommand) {
-        String arg = "";
-        String filter = lastArg;
+    private List<String> handleActionParamCompletions(String currentArg, String baseCommand) {
+        String[] keyValue = splitKeyValue(currentArg);
+        if (baseCommand.equals("purge")) {
+            // PurgeCommand only accepts a:kill
+            return completeValueList(keyValue[0], keyValue[1], PURGE_ACTIONS, false, null);
+        }
+        // Only lookups accept a comma-separated action list, and only of actions that ActionParser allows together
+        boolean lookup = baseCommand.equals("l") || baseCommand.equals("lookup");
+        return completeValueList(keyValue[0], keyValue[1], Arrays.asList(ACTIONS), lookup, lookup ? TabHandler::isValidActionList : null);
+    }
 
-        if (currentArg.contains(":")) {
-            String[] split = currentArg.split(":", 2);
-            filter = split[0] + ":";
-            if (split.length > 1) {
-                arg = split[1];
-            }
-        }
-        else {
-            filter = "";
-            arg = currentArg;
-        }
-
-        List<String> completions = baseCommand.equals("purge") ? new ArrayList<>(List.of("kill")) : new ArrayList<>(Arrays.asList(ACTIONS));
-        for (int index = 0; index < completions.size(); index++) {
-            completions.set(index, filter + completions.get(index));
-        }
-        return StringUtil.copyPartialMatches(filter + arg, completions, new ArrayList<>(completions.size()));
+    private static boolean isValidActionList(String actions) {
+        return !ActionParser.parseActions(new String[] { "lookup", "a:" + actions }, true).getActions().contains(-1);
     }
 
     private List<String> handleUserParamCompletions(String currentArg) {
-        String prefix = currentArg.substring(0, currentArg.indexOf(':') + 1);
-        List<String> completions = Bukkit.getOnlinePlayers().stream().map(player -> prefix + player.getName()).collect(Collectors.toList());
-        return StringUtil.copyPartialMatches(currentArg, completions, new ArrayList<>(completions.size()));
+        String[] keyValue = splitKeyValue(currentArg);
+        List<String> players = Bukkit.getOnlinePlayers().stream().map(Player::getName).collect(Collectors.toList());
+        return completeValueList(keyValue[0], keyValue[1], players, true, null);
     }
 
-    private List<String> handleTimeParamCompletions(String currentArg, String lastArg) {
-        String filter = lastArg;
-        String arg = "";
-        if (currentArg.contains(":")) {
-            String[] split = currentArg.split(":", 2);
-            filter = split[0] + ":";
-            if (split.length > 1) {
-                arg = split[1];
-            }
+    /**
+     * Splits "key:value" into { "key:", "value" }. A token without a colon is the value of a separate "key:" token,
+     * so the key is empty and suggestions must not repeat it.
+     */
+    private static String[] splitKeyValue(String currentArg) {
+        int separator = currentArg.indexOf(':');
+        if (separator < 0) {
+            return new String[] { "", currentArg };
         }
-        else {
-            filter = "";
-            arg = currentArg;
+        return new String[] { currentArg.substring(0, separator + 1), currentArg.substring(separator + 1) };
+    }
+
+    /**
+     * Completes the last entry of a value. With allowMultiple, the value is a comma-separated list: only the entry
+     * after the last comma is completed, and entries already in the list are not suggested again. When listFilter is
+     * set, a candidate after a comma is kept only if listFilter accepts the whole list with it appended.
+     */
+    private static List<String> completeValueList(String key, String value, Collection<String> candidates, boolean allowMultiple, Predicate<String> listFilter) {
+        String head = "";
+        String partial = value;
+        Set<String> used = new HashSet<>();
+        int comma = allowMultiple ? value.lastIndexOf(',') : -1;
+        if (comma >= 0) {
+            head = value.substring(0, comma + 1);
+            partial = value.substring(comma + 1);
+            for (String entry : head.split(",")) {
+                used.add(entry.toLowerCase(Locale.ROOT));
+            }
         }
 
         List<String> completions = new ArrayList<>();
-        if (arg.chars().allMatch(Character::isDigit)) {
-            boolean addNumbers = true;
-            if (currentArg.length() > 0) {
-                char lastChar = currentArg.charAt(currentArg.length() - 1);
-                if (Character.isDigit(lastChar)) {
-                    completions.addAll(Arrays.asList(TIMES));
-                    addNumbers = false;
+        for (String candidate : candidates) {
+            if (!used.contains(candidate.toLowerCase(Locale.ROOT)) && StringUtil.startsWithIgnoreCase(candidate, partial)
+                    && (listFilter == null || head.isEmpty() || listFilter.test(head + candidate))) {
+                completions.add(key + head + candidate);
+            }
+        }
+        return completions;
+    }
+
+    /**
+     * Follows TimeParser's syntax: "<amount><unit>" tokens in any order (e.g. 1w2d, 1.5h), optionally separated by
+     * commas, with one "-" for a range (e.g. 2d-1d). Each unit is suggested only once per side of the range, since
+     * TimeParser ignores repeats.
+     */
+    private List<String> handleTimeParamCompletions(String currentArg) {
+        String[] keyValue = splitKeyValue(currentArg);
+        String key = keyValue[0];
+        String value = keyValue[1];
+
+        int dash = value.indexOf('-');
+        if (dash >= 0 && value.indexOf('-', dash + 1) >= 0) {
+            return Collections.emptyList();
+        }
+        String side = dash >= 0 ? value.substring(dash + 1) : value;
+
+        Set<String> usedUnits = new HashSet<>();
+        String lastUnit = null;
+        Matcher matcher = TIME_TOKEN.matcher(side);
+        int position = 0;
+        while (position < side.length()) {
+            if (side.charAt(position) == ',') {
+                position++;
+                lastUnit = null;
+                continue;
+            }
+            matcher.region(position, side.length());
+            if (!matcher.lookingAt()) {
+                break;
+            }
+            lastUnit = matcher.group(2);
+            usedUnits.add(lastUnit);
+            position = matcher.end();
+        }
+        String partial = side.substring(position);
+
+        List<String> suffixes = new ArrayList<>();
+        if (partial.isEmpty()) {
+            suffixes.addAll(Arrays.asList(NUMBERS));
+            // "5m" is a complete minutes token, but may also be the start of "5mo"
+            if ("m".equals(lastUnit) && !usedUnits.contains("mo")) {
+                suffixes.add("o");
+            }
+            if (dash < 0 && lastUnit != null) {
+                suffixes.add("-");
+            }
+        }
+        else if (PARTIAL_AMOUNT.matcher(partial).matches()) {
+            suffixes.addAll(Arrays.asList(NUMBERS));
+            if (!partial.contains(".")) {
+                suffixes.add(".");
+            }
+            if (!partial.endsWith(".")) {
+                for (String unit : TIMES) {
+                    if (!usedUnits.contains(unit)) {
+                        suffixes.add(unit);
+                    }
                 }
             }
-            if (addNumbers) {
-                completions.addAll(Arrays.asList(NUMBERS));
-            }
         }
 
-        completions = new ArrayList<>(completions);
-        for (int index = 0; index < completions.size(); index++) {
-            completions.set(index, filter + arg + completions.get(index));
+        List<String> completions = new ArrayList<>(suffixes.size());
+        for (String suffix : suffixes) {
+            completions.add(key + value + suffix);
         }
-
-        return StringUtil.copyPartialMatches(filter + arg, completions, new ArrayList<>(completions.size()));
+        return completions;
     }
 
     private List<String> handlePageParamCompletions(String currentArg) {
         String page = currentArg.substring(currentArg.indexOf(':') + 1);
         if (!page.chars().allMatch(Character::isDigit)) {
-            return null;
+            return Collections.emptyList();
         }
         return Arrays.stream(NUMBERS).filter(digit -> LookupCommand.parsePositiveInt(page + digit) > 0)
                 .map(digit -> currentArg + digit).collect(Collectors.toList());
     }
 
-    private List<String> handleRadiusParamCompletions(String currentArg, String lastArg, String baseCommand) {
-        String filter = lastArg;
-        String arg = "";
-        if (currentArg.contains(":")) {
-            String[] split = currentArg.split(":", 2);
-            filter = split[0] + ":";
-            if (split.length > 1) {
-                arg = split[1];
+    /**
+     * Follows LocationParser and WorldParser: a radius of up to three "x"-separated amounts (5, 5x3, 5x3x5), or a
+     * "#" keyword (#global, #worldedit, #<world>). Purge accepts both kinds but not #worldedit.
+     */
+    private List<String> handleRadiusParamCompletions(String currentArg, String baseCommand) {
+        String[] keyValue = splitKeyValue(currentArg);
+        String key = keyValue[0];
+        String value = keyValue[1];
+        List<String> completions = new ArrayList<>();
+
+        if (RADIUS_AMOUNT.matcher(value).matches()) {
+            for (String digit : NUMBERS) {
+                completions.add(key + value + digit);
+            }
+            boolean amountTyped = !value.isEmpty() && !value.endsWith("x");
+            if (amountTyped && value.chars().filter(character -> character == 'x').count() < 2) {
+                completions.add(key + value + "x");
             }
         }
-        else {
-            filter = "";
-            arg = currentArg;
-        }
 
-        if (!baseCommand.equals("purge") && arg.chars().allMatch(Character::isDigit)) {
-            List<String> completions = new ArrayList<>(Arrays.asList(NUMBERS));
-            if (arg.length() < 2) {
-                for (int index = 0; index < completions.size(); index++) {
-                    completions.set(index, filter + arg + completions.get(index));
+        if (value.isEmpty() || value.startsWith("#")) {
+            List<String> keywords = new ArrayList<>();
+            keywords.add("#global");
+            if (!baseCommand.equals("purge") && Bukkit.getServer().getPluginManager().getPlugin("WorldEdit") != null) {
+                keywords.add("#worldedit");
+            }
+            for (World world : Bukkit.getServer().getWorlds()) {
+                keywords.add("#" + world.getName());
+            }
+            for (String keyword : keywords) {
+                if (StringUtil.startsWithIgnoreCase(keyword, value)) {
+                    completions.add(key + keyword);
                 }
             }
-            return StringUtil.copyPartialMatches(filter + arg, completions, new ArrayList<>(completions.size()));
-        }
-        else if (baseCommand.equals("purge") || arg.startsWith("#")) {
-            ArrayList<String> params = new ArrayList<>();
-            params.add("#global");
-            if (!baseCommand.equals("purge") && Bukkit.getServer().getPluginManager().getPlugin("WorldEdit") != null) {
-                params.add("#worldedit");
-            }
-            List<World> worlds = Bukkit.getServer().getWorlds();
-            for (World world : worlds) {
-                params.add("#" + world.getName());
-            }
-            List<String> completions = new ArrayList<>(params);
-            for (int index = 0; index < completions.size(); index++) {
-                completions.set(index, filter + completions.get(index));
-            }
-            return StringUtil.copyPartialMatches(filter + arg, completions, new ArrayList<>(completions.size()));
         }
 
-        return null;
+        return completions;
     }
 
-    private List<String> handleMaterialParamCompletions(String currentArg, String lastArg) {
-        String filter = lastArg;
-        String arg = "";
-        if (currentArg.contains(":")) {
-            String[] split = currentArg.split(":", 2);
-            filter = split[0] + ":";
-            if (split.length > 1) {
-                arg = split[1];
-            }
-        }
-        else {
-            filter = "";
-            arg = currentArg;
-        }
-
+    private List<String> handleMaterialParamCompletions(String currentArg) {
+        String[] keyValue = splitKeyValue(currentArg);
         initializeMaterialsIfNeeded();
-
-        List<String> completions = new ArrayList<>(materials);
-        for (int index = 0; index < completions.size(); index++) {
-            completions.set(index, filter + completions.get(index));
-        }
-        return StringUtil.copyPartialMatches(filter + arg, completions, new ArrayList<>(completions.size()));
+        return completeValueList(keyValue[0], keyValue[1], materials, true, null);
     }
 
     private void initializeMaterialsIfNeeded() {
@@ -519,6 +578,10 @@ public class TabHandler implements TabCompleter {
             Set<String> materialList = new HashSet<>();
 
             for (Material material : Material.values()) {
+                // Skip LEGACY_* constants by name, without calling any Material method on them
+                if (material.name().startsWith("LEGACY_")) {
+                    continue;
+                }
                 if (material.isBlock() || material.isItem()) {
                     materialList.add(material.name().toLowerCase(Locale.ROOT));
                 }
@@ -551,7 +614,7 @@ public class TabHandler implements TabCompleter {
             return StringUtil.copyPartialMatches(argument1, completions, new ArrayList<>(completions.size()));
         }
 
-        return null;
+        return Collections.emptyList();
     }
 
     private List<String> handlePurgeThirdArgCompletions(String arg1, String arg2) {
