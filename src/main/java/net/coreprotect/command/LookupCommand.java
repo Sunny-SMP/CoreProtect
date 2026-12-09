@@ -229,8 +229,8 @@ public class LookupCommand {
         }
 
         if (LookupActions.hasIncompatibleDeathAction(argAction)) {
-            Chat.sendMessage(player, Color.DARK_AQUA + "CoreProtect " + Color.WHITE + "- " + Phrase.build(Phrase.INCOMPATIBLE_ACTION, "a:death"));
-            return;
+            emitError(player, errorSink, Color.DARK_AQUA + "CoreProtect " + Color.WHITE + "- " + Phrase.build(Phrase.INCOMPATIBLE_ACTION, "a:death"));
+            return null;
         }
 
         if (rollbackStateResult.isConflicting()) {
