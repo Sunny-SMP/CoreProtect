@@ -16,6 +16,7 @@ import net.coreprotect.database.DatabaseType;
 import net.coreprotect.database.clickhouse.ClickHouseIdentifiers;
 import net.coreprotect.database.clickhouse.ClickHouseJdbc;
 import net.coreprotect.database.clickhouse.ClickHouseJdbcConfig;
+import net.coreprotect.database.clickhouse.ClickHouseMigrationLog;
 import net.coreprotect.database.clickhouse.ClickHouseSchema;
 import net.coreprotect.database.clickhouse.ClickHouseLookupIndex;
 import net.coreprotect.database.clickhouse.ClickHouseWriterRegistration;
@@ -86,6 +87,8 @@ public class __2_25_1 implements PatchScript {
         if (version == 0 || (version == ClickHouseSchema.VERSION && owner == null)) {
             return;
         }
+        ClickHouseMigrationLog.info("Schema check for " + database + "." + prefix + "*: found v" + version + ", target v" + ClickHouseSchema.VERSION
+                + (owner == null ? " (shared-writer mode, cannot migrate)" : " (exclusive owner)"));
         if ((version != 4 && version != SCHEMA_VERSION_25_1 && version != ClickHouseSchema.VERSION) || owner == null) {
             throw new SQLException("ClickHouse schema " + version + " requires the 25.1 startup migration");
         }
@@ -450,7 +453,7 @@ public class __2_25_1 implements PatchScript {
 
     private static void execute(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement()) {
-            statement.execute(sql);
+            ClickHouseMigrationLog.timed(sql, () -> statement.execute(sql));
         }
     }
 
