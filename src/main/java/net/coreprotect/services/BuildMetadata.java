@@ -12,6 +12,7 @@ public final class BuildMetadata {
     private static final String EDITION_BRANCH_KEY = "coreprotect.branch";
     private static final Pattern PLUGIN_VERSION_PATTERN = Pattern.compile("^\\d+(?:\\.\\d+)*(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$");
     private static final BuildMetadata DEFAULT = fromClassLoader(BuildMetadata.class.getClassLoader());
+    private static final Properties PROPERTIES = loadProperties(BuildMetadata.class.getClassLoader());
 
     private final String pluginVersion;
     private final String editionBranch;
@@ -29,6 +30,49 @@ public final class BuildMetadata {
 
     public static String editionBranch() {
         return DEFAULT.editionBranch;
+    }
+
+    /** Short git commit the jar was built from, or "unknown" when unavailable. */
+    public static String commit() {
+        return value("coreprotect.commit");
+    }
+
+    /** Git commit date of the build commit, or "unknown" when unavailable. */
+    public static String commitTime() {
+        return value("coreprotect.commit.time");
+    }
+
+    /** True when the working tree had uncommitted changes at build time. */
+    public static boolean dirty() {
+        return Boolean.parseBoolean(value("coreprotect.dirty"));
+    }
+
+    /** One-line summary for the startup log. */
+    public static String summary() {
+        String version = pluginVersion().isEmpty() ? "unknown" : pluginVersion();
+        String branch = editionBranch().isEmpty() ? "none" : editionBranch().substring(1);
+        return "Build: v" + version + ", branch " + branch + ", commit " + commit() + (dirty() ? "-dirty" : "")
+                + ", committed " + commitTime();
+    }
+
+    private static String value(String key) {
+        String value = trimToNull(PROPERTIES.getProperty(key));
+        return value == null || isUnfilteredPlaceholder(value) ? "unknown" : value;
+    }
+
+    private static Properties loadProperties(ClassLoader classLoader) {
+        Properties properties = new Properties();
+        if (classLoader != null) {
+            try (InputStream stream = classLoader.getResourceAsStream(BUILD_PROPERTIES)) {
+                if (stream != null) {
+                    properties.load(stream);
+                }
+            }
+            catch (IOException | IllegalArgumentException e) {
+                // Build info is informational only.
+            }
+        }
+        return properties;
     }
 
     public static String validationError() {
