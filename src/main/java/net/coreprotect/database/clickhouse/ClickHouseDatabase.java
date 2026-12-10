@@ -117,6 +117,7 @@ public final class ClickHouseDatabase implements AutoCloseable {
         ClickHouseNativeClient nativeClient = null;
         ClickHouseWriterRegistration writerRegistration = null;
         ClickHouseCatalogLock catalogLock = null;
+        ClickHouseMigrationLog.StartupTimer timer = new ClickHouseMigrationLog.StartupTimer();
         try {
             writerRegistration = new ClickHouseWriterRegistration(controlDirectory);
             writerRegistration.acquire();
@@ -130,31 +131,41 @@ public final class ClickHouseDatabase implements AutoCloseable {
             long initializationStartNanos = System.nanoTime();
             boolean upgradedStartupIndexes;
             try (Connection connection = jdbc.openConnection()) {
+                timer.lap("writer registration, native client and connection");
                 requireServerVersion(connection);
                 requirePersistentDatabaseIdentity(connection, config.getDatabase());
+                timer.lap("server version and database identity checks");
                 if (!sharedAccess) {
                     catalogLock = ClickHouseCatalogLock.acquire(connection, config.getDatabase(), validatedPrefix, schemaOwner);
                 }
+                timer.lap("acquiring catalog lock");
                 writerRegistration.bindCatalog(jdbc, config.getDatabase(), validatedPrefix, catalogLock);
                 writerRegistration.verifyWriteOwnership(connection);
                 boolean recovered = catalogLock != null && catalogLock.recovered();
                 requireDatabaseAccess(connection, config.getDatabase(), validatedPrefix, recovered);
+                timer.lap("catalog binding and database access check");
                 for (int index = 0; index < ClickHouseSchema.PHYSICAL_TABLE_COUNT; index++) {
                     jdbc.executeDdl(connection, statements.get(index));
                 }
+                timer.lap("creating physical tables");
                 try (Connection patch = ClickHouseJdbc.openPatchConnection(config)) {
                     writerRegistration.verifyWriteOwnership(patch);
                     net.coreprotect.patch.script.__2_25_1.upgradeClickHouseSchema(patch, config.getDatabase(), validatedPrefix,
                             sharedAccess ? null : schemaOwner, writerRegistration);
                     upgradedStartupIndexes = ClickHouseSchemaUpgrade.upgradeAndReport(patch, config.getDatabase(), validatedPrefix, writerRegistration);
                 }
+                timer.lap("schema upgrade checks");
                 ClickHouseSchema.validatePhysicalSchema(connection, config.getDatabase(), validatedPrefix);
+                timer.lap("validating physical schema");
                 storageIdentity = loadStorageIdentity(connection, config.getDatabase(), validatedPrefix);
+                timer.lap("loading storage identity");
                 ClickHouseLookupIndex.recoverStartup(connection, config.getDatabase(), validatedPrefix,
                         storageIdentity.getDatasetId(), storageIdentity.getProducerId(), lookupGateOwner, schemaOwner, writerRegistration);
+                timer.lap("lookup index recovery");
                 for (int index = ClickHouseSchema.PHYSICAL_TABLE_COUNT; index < statements.size(); index++) {
                     jdbc.executeDdl(connection, statements.get(index));
                 }
+                timer.lap("creating views");
                 if (sharedAccess) {
                     writerRegistration.verifyWriteOwnership(connection);
                     requireDatabaseAccess(connection, config.getDatabase(), validatedPrefix, false);
@@ -162,14 +173,17 @@ public final class ClickHouseDatabase implements AutoCloseable {
                 long reconciliationStartNanos = System.nanoTime();
                 remoteMarks = ClickHouseStartupReconciler.readRemote(connection, config.getDatabase(), validatedPrefix,
                         storageIdentity.getDatasetId(), storageIdentity.getProducerId());
+                timer.lap("reading remote high-water marks");
                 logStartupReconciliation(upgradedStartupIndexes,
                         System.nanoTime() - (upgradedStartupIndexes ? initializationStartNanos : reconciliationStartNanos));
             }
             ClickHouseIdentityReservation reservation = new ClickHouseIdentityReservation(jdbc, config.getDatabase(), validatedPrefix, writerId, writerRegistration);
             ClickHouseIdentityAllocator identityAllocator = new ClickHouseIdentityAllocator(
                     storageIdentity.getDatasetId(), storageIdentity.getProducerId(), reservation, remoteMarks);
-            return new ClickHouseDatabase(jdbc, nativeClient, config.getDatabase(), validatedPrefix, storageIdentity.getDatasetId(),
+            ClickHouseDatabase database = new ClickHouseDatabase(jdbc, nativeClient, config.getDatabase(), validatedPrefix, storageIdentity.getDatasetId(),
                     storageIdentity.getProducerId(), identityAllocator, reservation, writerRegistration, catalogLock, lookupGateOwner);
+            timer.finish();
+            return database;
         }
         catch (SQLException | RuntimeException exception) {
             try {

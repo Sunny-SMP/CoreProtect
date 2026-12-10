@@ -38,6 +38,25 @@ public final class ClickHouseMigrationLog {
         info("Done in " + elapsed(start) + ": " + label);
     }
 
+    /** Logs how long each startup stage took; stages under 500ms are skipped, the total is always logged. */
+    public static final class StartupTimer {
+        private static final long QUIET_MILLIS = 500L;
+        private final long begin = System.nanoTime();
+        private long last = begin;
+
+        public void lap(String stage) {
+            long now = System.nanoTime();
+            if ((now - last) / 1_000_000L >= QUIET_MILLIS) {
+                info("Startup: " + stage + " took " + elapsed(last));
+            }
+            last = System.nanoTime();
+        }
+
+        public void finish() {
+            info("Startup: ClickHouse initialization took " + elapsed(begin) + " in total");
+        }
+    }
+
     private static String elapsed(long startNanos) {
         long millis = (System.nanoTime() - startNanos) / 1_000_000L;
         return millis < 10_000L ? millis + "ms" : (millis / 1000L) + "s";
