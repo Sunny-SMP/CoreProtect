@@ -4,7 +4,7 @@
   <artifactId>CoreProtect</artifactId>
   <version>25.0</version>
   <properties>
-    <project.branch>development</project.branch>
+    <project.branch>sunny</project.branch>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <!-- Fixed timestamp for reproducible jars -->
