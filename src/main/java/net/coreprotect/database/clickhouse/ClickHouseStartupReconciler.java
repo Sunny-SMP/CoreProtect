@@ -31,16 +31,26 @@ public final class ClickHouseStartupReconciler {
         String identityReservation = table(database, validatedPrefix, "identity_reservation");
         String retentionHighWater = table(database, validatedPrefix, "retention_high_water");
         String publicationReceipt = table(database, validatedPrefix, "publication_receipt");
+        ClickHouseMigrationLog.StartupTimer timer = new ClickHouseMigrationLog.StartupTimer();
         rejectDifferentDataset(connection, eventTable, datasetId, true);
+        timer.lap("dataset check on event_data");
         rejectDifferentDataset(connection, retentionHighWater, datasetId, false);
+        timer.lap("dataset check on retention_high_water");
         rejectDifferentDataset(connection, publicationReceipt, datasetId, false);
+        timer.lap("dataset check on publication_receipt");
         rejectDifferentProducer(connection, eventTable, datasetId, producerId, true);
+        timer.lap("producer check on event_data");
         rejectDifferentProducer(connection, retentionHighWater, datasetId, producerId, false);
+        timer.lap("producer check on retention_high_water");
         rejectDifferentProducer(connection, publicationReceipt, datasetId, producerId, false);
+        timer.lap("producer check on publication_receipt");
         ReservationFloors reservationFloors = readReservationFloors(connection, identityReservation);
-        return new ClickHouseHighWaterMarks(
-                readBatchSequence(connection, eventTable, retentionHighWater, publicationReceipt, datasetId, producerId, reservationFloors.batchSequence),
-                readRawRowIds(connection, eventTable, retentionHighWater, datasetId, producerId, reservationFloors.rowIds));
+        timer.lap("reservation floors");
+        long batchSequence = readBatchSequence(connection, eventTable, retentionHighWater, publicationReceipt, datasetId, producerId, reservationFloors.batchSequence);
+        timer.lap("max batch_sequence");
+        Map<ClickHouseFamily, Long> rawRowIds = readRawRowIds(connection, eventTable, retentionHighWater, datasetId, producerId, reservationFloors.rowIds);
+        timer.lap("max rowid per family");
+        return new ClickHouseHighWaterMarks(batchSequence, rawRowIds);
     }
 
     private static void rejectDifferentDataset(Connection connection, String table, UUID datasetId, boolean allowPreV6Legacy) throws SQLException {
