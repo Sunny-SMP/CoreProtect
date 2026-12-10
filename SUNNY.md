@@ -1,0 +1,102 @@
+# Sunny fork changes
+
+This is the Sunny-SMP fork of [PlayPro/CoreProtect](https://github.com/PlayPro/CoreProtect).
+All fork work lives on the `sunny` branch as a linear series of commits on top of
+upstream `master`. To update, fetch upstream `master` and rebase `sunny` onto it
+(never merge).
+
+List the fork's commits with `git log <upstream-master>..sunny`.
+
+## Features
+
+### `#players` filter (`13a50747`, `4cf2f289`)
+
+Adds a `#players` hashtag (alias `#playeronly`) and an `e:#*` exclude for
+`lookup`, `rollback` and `restore`. Both leave out every user without a UUID,
+such as `#hopper`, `#tnt`, or names logged through the API.
+
+- Parsing: `UserParser`, `CommandParser`, `MessageFilterParser`.
+- Query side: `LookupRaw`, `StandardLookupThread`, `UserStatement`.
+- New helper `model/lookup/NonPlayerUsers`.
+- Documented in `docs/commands.md` and `docs/api/version/v7.md`.
+
+### `a:death` lookup action (`4cf2f289`, `3fe141aa`)
+
+Restores `a:death` support, which upstream dropped. Lives in `ActionParser`,
+`LookupActions` and `LookupCommand`. `3fe141aa` fixes the incompatibility check
+after an upstream rebase.
+
+### Configurable teleport command (`05e928db`)
+
+New `teleport-command` config option. Clicking coordinates in lookup results
+runs this command instead of `/co teleport`. Empty (the default) keeps the
+old behavior.
+
+- Placeholders: `{world}`, `{x}`, `{y}`, `{z}`.
+- Example: `tppos {x} {y} {z} {world}`.
+- Code: `Config`, `ChatUtils.getCoordinateComponent`.
+
+### Tab completion rewrite (`efc30a48`)
+
+`TabHandler` is largely rewritten.
+
+- `key: value` params no longer repeat the key (`action: action:block`).
+- Never returns `null`, which made Bukkit suggest player names. Works from the console.
+- New suggestions: `apply`, `cancel`, `teleport`, `give`, `consumer`, `network-debug`.
+- Comma-separated `user`, `material` and `action` lists complete per item. Actions
+  that `ActionParser` won't combine are skipped.
+- The previous token counts as the key only when the current one has no colon.
+- Time completion follows `TimeParser`: all units, chaining, decimals and ranges.
+- Radius completion: any length, `AxBxC` sizes, `#` keywords. `purge` offers only `a:kill`.
+- `LEGACY_` materials are skipped, including in the shelf fallback. The legacy
+  `getMaterial(name, true)` fallback is gone, so legacy material support is no longer loaded.
+
+## Diagnostics
+
+### Build info at startup (`47c0ac66`)
+
+The build embeds the git commit, commit time and dirty flag in
+`coreprotect-build.properties` (via `git-commit-id-maven-plugin`). The plugin
+logs a one-line build summary at startup. Code: `services/BuildMetadata`,
+`PluginInitializationService`.
+
+### ClickHouse migration and startup timing (`6440418f`, `8193856b`)
+
+- Each migration statement is timed.
+- The log shows the schema version found, the target version, and when the v6
+  upgrade starts and finishes.
+- Each startup reconciliation step gets a `timer.lap(...)` line: server checks,
+  schema upgrade, physical schema validation, storage identity, lookup index
+  recovery, dataset and producer checks, reservation floors, batch sequence and
+  row ids.
+
+Code: `ClickHouseMigrationLog` (with its `StartupTimer`), `ClickHouseDatabase`,
+`ClickHouseSchemaUpgrade`, `ClickHouseStartupReconciler`, `patch/script/__2_25_1`.
+
+## Build
+
+### Maven update (`9331d3ff`)
+
+- Dependency versions moved into `<properties>`. Newer Paper API, FAWE, HikariCP,
+  ClickHouse client, AdvancedChestsAPI and log4j. log4j is now `provided`.
+- JUnit and Mockito imported through their BOMs.
+- Default lifecycle plugins pinned. Enforcer now requires Maven 3.9.0+, JDK 25+
+  and dependency convergence.
+- Reproducible jars via `project.build.outputTimestamp`.
+- The shade plugin's `dependency-reduced-pom.xml` goes to `target/`.
+- Bytecode target stays Java 11, but building needs JDK 25 because `paper-api`
+  is Java 25 bytecode.
+
+### Branch name (`5d48bf93`, `5ebdf3c5`)
+
+`project.branch` is `sunny`. An empty branch is a release build. Any other
+value makes the build a `-dev` pre-release, which sorts below a plain `25.0`
+release. That fails the startup version check against a database last written
+by a release build, so the branch is named `sunny` (earlier commit used
+`development`).
+
+## Maintenance notes
+
+- `docs/commands.md` uses CRLF line endings upstream (`1aa5187f` restored them).
+  Edits must keep the bytes as they are.
+- Upstream gitignores `mvnw`/`mvnw.cmd` and `src/test`. Don't commit either.
