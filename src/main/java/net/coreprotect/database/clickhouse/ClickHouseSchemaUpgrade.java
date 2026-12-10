@@ -77,6 +77,8 @@ public final class ClickHouseSchemaUpgrade {
             throw new SQLException("ClickHouse event schema upgrade requires exclusive catalog ownership");
         }
         writerRegistration.verifyWriteOwnership(connection);
+        ClickHouseMigrationLog.info("Starting event schema upgrade v" + version + " -> v" + ClickHouseSchema.VERSION
+                + " (sorting key upgrade: " + needsSortingKeyUpgrade + "). This can take a long time on large databases.");
 
         UUID producerId = ClickHouseStorageIdentity.producerIdFor(datasetId);
         String retentionHighWaterRaw = validPrefix + "retention_high_water";
@@ -123,10 +125,11 @@ public final class ClickHouseSchemaUpgrade {
                         + " SETTINGS mutations_sync=2")) {
             statement.setString(1, datasetId.toString());
             statement.setString(2, producerId.toString());
-            statement.execute();
+            ClickHouseMigrationLog.timed("ALTER TABLE storage_metadata UPDATE schema_version=" + ClickHouseSchema.VERSION, statement::execute);
         }
 
         ClickHouseStorageIdentity upgraded = ClickHouseStorageIdentity.load(connection, validDatabase, validPrefix);
+        ClickHouseMigrationLog.info("Event schema upgrade to v" + ClickHouseSchema.VERSION + " finished.");
         if (upgraded == null
                 || upgraded.getSchemaVersion() != ClickHouseSchema.VERSION
                 || !datasetId.equals(upgraded.getDatasetId())
@@ -172,7 +175,7 @@ public final class ClickHouseSchemaUpgrade {
                 statement.setString(1, producerId.toString());
                 statement.setString(2, datasetId.toString());
                 statement.setString(3, ClickHouseSchema.ZERO_UUID);
-                statement.execute();
+                ClickHouseMigrationLog.timed("ALTER TABLE " + table + " UPDATE producer_id (storage metadata)", statement::execute);
             }
         }
     }
@@ -188,7 +191,7 @@ public final class ClickHouseSchemaUpgrade {
                         "ALTER TABLE " + table + " UPDATE dataset_id=toUUID(?) WHERE dataset_id=toUUID(?) SETTINGS mutations_sync=2")) {
                     statement.setString(1, datasetId.toString());
                     statement.setString(2, ClickHouseSchema.ZERO_UUID);
-                    statement.execute();
+                    ClickHouseMigrationLog.timed("ALTER TABLE " + table + " UPDATE dataset_id (retention high water)", statement::execute);
                 }
             }
             if (hasRow(connection, "SELECT 1 FROM " + table + " WHERE dataset_id=toUUID(?) AND producer_id=toUUID(?) LIMIT 1",
@@ -198,7 +201,7 @@ public final class ClickHouseSchemaUpgrade {
                     statement.setString(1, producerId.toString());
                     statement.setString(2, datasetId.toString());
                     statement.setString(3, ClickHouseSchema.ZERO_UUID);
-                    statement.execute();
+                    ClickHouseMigrationLog.timed("ALTER TABLE " + table + " UPDATE producer_id (retention high water)", statement::execute);
                 }
             }
         }
@@ -230,7 +233,7 @@ public final class ClickHouseSchemaUpgrade {
                         + " SELECT dataset_id," + producerExpression + ",batch_sequence,batch_id,partition_id,row_count FROM " + qualifiedTable)) {
             statement.setString(1, datasetId.toString());
             statement.setString(2, producerId.toString());
-            statement.execute();
+            ClickHouseMigrationLog.timed("INSERT INTO " + tmpTable + " SELECT ... FROM " + qualifiedTable + " (publication receipt copy)", statement::execute);
         }
         execute(connection, "EXCHANGE TABLES " + qualifiedTable + " AND " + tmpTable);
         execute(connection, "DROP TABLE IF EXISTS " + tmpTable);
@@ -510,7 +513,7 @@ public final class ClickHouseSchemaUpgrade {
 
     private static void execute(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement()) {
-            statement.execute(sql);
+            ClickHouseMigrationLog.timed(sql, () -> statement.execute(sql));
         }
     }
 }
