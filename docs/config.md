@@ -45,6 +45,7 @@ clickhouse-database: default
 clickhouse-username: default
 clickhouse-password: ""
 clickhouse-tls: false
+clickhouse-consumer-delay: 2500
 ```
 
 The optional `clickhouse-consumer-delay` setting controls how long ordinary log entries can accumulate between writes. It defaults to 2,500 milliseconds and accepts values from 250 to 5,000. A longer delay can reduce small inserts at the cost of a longer wait for recent events to appear in lookups. Full batches, pending rollback updates and shutdown drains can run sooner.
