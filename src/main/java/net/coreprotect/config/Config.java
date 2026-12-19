@@ -49,7 +49,6 @@ public class Config {
             "network-debug",
             "unknown-logging",
             "maximum-pool-size",
-            "clickhouse-consumer-delay",
             "use-mysql",
             "duckdb-consumer-delay",
             "duckdb-file",
@@ -176,6 +175,7 @@ public class Config {
         DEFAULT_VALUES.put("clickhouse-username", "default");
         DEFAULT_VALUES.put("clickhouse-password", "");
         DEFAULT_VALUES.put("clickhouse-tls", "false");
+        DEFAULT_VALUES.put("clickhouse-consumer-delay", "2500");
         DEFAULT_VALUES.put("duckdb-memory-limit", "512MB");
         DEFAULT_VALUES.put("duckdb-threads", "3");
         DEFAULT_VALUES.put("duckdb-max-temp-directory-size", "10GB");
@@ -231,6 +231,7 @@ public class Config {
         HEADERS.put("database-type", new String[] { "# Database engine used by CoreProtect. Valid values are duckdb, clickhouse, sqlite, and mysql.", "# Run /co reload or restart the server after changing the database engine or connection target." });
         HEADERS.put("mysql-host", new String[] { "# Connection settings for MySQL." });
         HEADERS.put("clickhouse-host", new String[] { "# Connection settings for ClickHouse 26.1 or newer.", "# The configured database must already exist; CoreProtect creates its prefixed tables and views.", "# Multiple writers require database-lock disabled, the same version and prefix, separate data directories, and direct connections to one physical server.", "# Keep writer clocks synchronized; a shared prefix is one logical namespace for worlds and players.", "# Do not reassign usernames, and record UUID-bearing logins before UUID-less activity under a changed name.", "# Stop every writer before migration or purge; purge requires database-lock on the remaining server.", "# Replicated, distributed, and load-balanced independent ClickHouse nodes are unsupported." });
+        HEADERS.put("clickhouse-consumer-delay", new String[] { "# Milliseconds between ClickHouse write flushes (250-5000).", "# Each flush creates one data part. Higher values mean fewer, larger parts and less merge CPU on the ClickHouse server,", "# at the cost of logged events appearing in lookups slightly later. Raise this when many servers share one database." });
         HEADERS.put("duckdb-memory-limit", new String[] { "# Resource limits for the embedded DuckDB database.", "# The memory limit controls DuckDB's buffer manager; the temporary limit caps spill data and is not preallocated." });
         HEADERS.put("language", new String[] { "# If modified, will automatically attempt to translate languages phrases.", "# List of language codes: https://coreprotect.net/languages/" });
         HEADERS.put("auto-purge", new String[] { "# Automatically purge data older than the configured time.", "# Examples: 30d, 12w, 6mo. Set to false to disable." });
