@@ -117,8 +117,9 @@ applies a change.
 
 - The warning goes to the console and to players with `coreprotect.dev`. That
   permission has to be given explicitly: neither ops nor `coreprotect.*` include it.
-- The queue is checked every 5 seconds, and the warning repeats at most once a
-  minute while the queue is over the limit.
+- The queue is checked every 5 seconds on a separate thread, so the warning still
+  goes out while the consumer or the server thread is stuck. It repeats at most
+  once a minute while the queue is over the limit.
 - The count includes items that are being written but are not committed yet.
   `/co status` leaves those out, so it can show a lower number.
 
