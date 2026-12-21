@@ -37,6 +37,7 @@ import net.coreprotect.database.DatabaseType;
 import net.coreprotect.database.DuckDBRecovery;
 import net.coreprotect.database.RelationalDatabaseLock;
 import net.coreprotect.database.clickhouse.ClickHouseConsumerWriteBatch;
+import net.coreprotect.database.clickhouse.ClickHouseSlowLog;
 import net.coreprotect.database.logger.EntityInteractionLogger;
 import net.coreprotect.database.logger.EntityKillLogger;
 import net.coreprotect.database.rollback.EntitySpawnRollbackHandler;
@@ -416,7 +417,12 @@ public class Process {
                     deferConsumerRetry();
                     return -1L;
                 }
+                final int queuedEvents = pendingConsumerSize(processId, consumerData);
+                final long attemptStarted = System.nanoTime();
                 result = processConsumerAttempt(processId, lastRun, consumerData);
+                if (ConfigHandler.databaseType != null && ConfigHandler.databaseType.isClickHouse()) {
+                    ClickHouseSlowLog.finished("Consumer pass (" + queuedEvents + " queued events)", attemptStarted);
+                }
             } while (result == AttemptResult.NEXT_BATCH);
             if (!result.retrySqliteBusy) {
                 return result.deferredReadyAtMillis;
@@ -2232,9 +2238,16 @@ public class Process {
             this.rows = new ArrayList<>(rows.size());
             for (Object[] row : rows) {
                 if (row != null && row.length > 9 && row[0] instanceof Long && row[9] instanceof Integer) {
-                    Object[] copy = new Object[10];
+                    final Object[] copy = new Object[11];
                     copy[0] = row[0];
                     copy[9] = row[9];
+                    if (row.length > 10) {
+                        // Time, x, z and world locate the row; see RollbackRowKey.
+                        copy[1] = row[1];
+                        copy[3] = row[3];
+                        copy[5] = row[5];
+                        copy[10] = row[10];
+                    }
                     this.rows.add(copy);
                 }
             }

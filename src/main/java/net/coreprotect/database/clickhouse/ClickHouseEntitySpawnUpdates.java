@@ -8,6 +8,7 @@ import java.sql.SQLException;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,6 +30,7 @@ import net.coreprotect.model.action.LookupActions;
 import net.coreprotect.model.entity.EntityContainerRollbackUpdate;
 import net.coreprotect.model.entity.EntitySpawnData;
 import net.coreprotect.model.entity.EntitySpawnIdentity;
+import net.coreprotect.model.rollback.RollbackRowKey;
 import net.coreprotect.utility.DatabaseUtils;
 import net.coreprotect.utility.ErrorReporter;
 import net.coreprotect.utility.WorldUtils;
@@ -108,6 +110,7 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
         Set<UUID> uuids = new LinkedHashSet<>();
         Set<Integer> killRowIds = new LinkedHashSet<>();
         Set<Long> blockRowIds = new LinkedHashSet<>();
+        final Map<Long, RollbackRowKey> blockRowKeys = new HashMap<>();
         for (EntitySpawnData data : updates) {
             if (data.getTrackingRowId() > 0) {
                 rowIds.add(data.getTrackingRowId());
@@ -131,11 +134,14 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
                 case KILL_ROLLBACK:
                 case KILL_RESTORE:
                     addPositive(blockRowIds, data.getBlockRowId());
+                    addKey(blockRowKeys, data.getBlockRowId(), data.getBlockRowKey());
                     break;
                 case COMPOSITE_ROLLBACK:
                 case COMPOSITE_RESTORE:
                     addPositive(blockRowIds, data.getBlockRowId());
                     addPositive(blockRowIds, data.getPairedBlockRowId());
+                    addKey(blockRowKeys, data.getBlockRowId(), data.getBlockRowKey());
+                    addKey(blockRowKeys, data.getPairedBlockRowId(), data.getPairedBlockRowKey());
                     break;
                 default:
                     break;
@@ -145,7 +151,7 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
             loadUuids(uuids, null);
             loadTrackingRows(rowIds, null);
             loadKillRowIds(killRowIds);
-            owner.prefetchBlockTargets(blockRowIds);
+            owner.prefetchBlockTargets(blockRowIds, blockRowKeys);
         }
         catch (SQLDataException | SQLIntegrityConstraintViolationException exception) {
             if (exception.getSuppressed().length != 0) {
@@ -413,7 +419,7 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
     private void applyRollback(EntitySpawnData data) throws Exception {
         ClickHouseEntityState state = requireState(data.getTrackingRowId());
         ClickHouseEntityState updated = withLocation(state, data.getLocation()).withData(data.getState()).withKillRowId(null).withRemoved(true);
-        updateBlockState(data.getBlockRowId(), data.getRolledBack(), LookupActions.ENTITY_SPAWN);
+        updateBlockState(data.getBlockRowId(), data.getBlockRowKey(), data.getRolledBack(), LookupActions.ENTITY_SPAWN);
         append(data.getTrackingRowId(), updated);
         coordinator.transitionApplied(data.getTrackingRowId());
     }
@@ -422,7 +428,7 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
         ClickHouseEntityState state = requireState(data.getTrackingRowId());
         requireAvailable(data.getUuid(), null, data.getTrackingRowId());
         ClickHouseEntityState updated = withLocation(state.withUuid(data.getUuid()), data.getLocation()).withData(null).withKillRowId(null).withRemoved(false);
-        updateBlockState(data.getBlockRowId(), data.getRolledBack(), LookupActions.ENTITY_SPAWN);
+        updateBlockState(data.getBlockRowId(), data.getBlockRowKey(), data.getRolledBack(), LookupActions.ENTITY_SPAWN);
         append(data.getTrackingRowId(), updated);
         coordinator.entityFound(data.getUuid());
         coordinator.transitionApplied(data.getTrackingRowId());
@@ -432,7 +438,7 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
         ClickHouseEntityState state = requireKillState(data);
         requireAvailable(data.getUuid(), null, data.getTrackingRowId());
         ClickHouseEntityState updated = withLocation(state.withUuid(data.getUuid()), data.getLocation()).withData(null).withRemoved(false);
-        updateBlockState(data.getBlockRowId(), data.getRolledBack(), LookupActions.ENTITY_KILL);
+        updateBlockState(data.getBlockRowId(), data.getBlockRowKey(), data.getRolledBack(), LookupActions.ENTITY_KILL);
         append(data.getTrackingRowId(), updated);
         coordinator.entityFound(data.getUuid());
         coordinator.transitionApplied(data.getTrackingRowId());
@@ -441,7 +447,7 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
     private void applyKillRestore(EntitySpawnData data) throws Exception {
         ClickHouseEntityState state = requireKillState(data);
         ClickHouseEntityState updated = withLocation(state, data.getLocation()).withData(null).withRemoved(true);
-        updateBlockState(data.getBlockRowId(), data.getRolledBack(), LookupActions.ENTITY_KILL);
+        updateBlockState(data.getBlockRowId(), data.getBlockRowKey(), data.getRolledBack(), LookupActions.ENTITY_KILL);
         append(data.getTrackingRowId(), updated);
         coordinator.transitionApplied(data.getTrackingRowId());
     }
@@ -449,8 +455,8 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
     private void applyCompositeRollback(EntitySpawnData data) throws Exception {
         ClickHouseEntityState state = requireKillState(data);
         ClickHouseEntityState updated = withLocation(state, data.getLocation()).withData(data.getState()).withRemoved(true);
-        updateBlockState(data.getBlockRowId(), 1, LookupActions.ENTITY_SPAWN);
-        updateBlockState(data.getPairedBlockRowId(), 1, LookupActions.ENTITY_KILL);
+        updateBlockState(data.getBlockRowId(), data.getBlockRowKey(), 1, LookupActions.ENTITY_SPAWN);
+        updateBlockState(data.getPairedBlockRowId(), data.getPairedBlockRowKey(), 1, LookupActions.ENTITY_KILL);
         append(data.getTrackingRowId(), updated);
         coordinator.transitionApplied(data.getTrackingRowId());
     }
@@ -458,8 +464,8 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
     private void applyCompositeRestore(EntitySpawnData data) throws Exception {
         ClickHouseEntityState state = requireKillState(data);
         ClickHouseEntityState updated = state.withData(null).withRemoved(true);
-        updateBlockState(data.getBlockRowId(), 0, LookupActions.ENTITY_SPAWN);
-        updateBlockState(data.getPairedBlockRowId(), 0, LookupActions.ENTITY_KILL);
+        updateBlockState(data.getBlockRowId(), data.getBlockRowKey(), 0, LookupActions.ENTITY_SPAWN);
+        updateBlockState(data.getPairedBlockRowId(), data.getPairedBlockRowKey(), 0, LookupActions.ENTITY_KILL);
         append(data.getTrackingRowId(), updated);
         coordinator.transitionApplied(data.getTrackingRowId());
     }
@@ -472,8 +478,8 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
         return state;
     }
 
-    private void updateBlockState(long rowId, int rolledBack, int expectedAction) throws Exception {
-        if (!owner.updateBlockState(rowId, rolledBack, expectedAction)) {
+    private void updateBlockState(final long rowId, final RollbackRowKey key, final int rolledBack, final int expectedAction) throws Exception {
+        if (!owner.updateBlockState(rowId, key, rolledBack, expectedAction)) {
             throw new PermanentTransitionException("ClickHouse block row " + rowId + " does not match action " + expectedAction);
         }
     }
@@ -565,7 +571,8 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
                         + " WHERE family=? AND lookup_kind=0 AND origin_x IS NOT NULL"
                         + " AND (dataset_id=toUUID(?) OR (dataset_id=toUUID('" + ClickHouseSchema.ZERO_UUID + "') AND write_version<" + ClickHouseSchema.VERSION + "))"
                         + " AND " + filter + additionalFilter;
-                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                try (final ClickHouseSlowLog.Operation ignored = ClickHouseSlowLog.track("Entity state lookup (" + batch.size() + " by " + column + ")");
+                        PreparedStatement statement = connection.prepareStatement(sql)) {
                     int parameter = 1;
                     if (mutable) {
                         for (Object value : batch) {
@@ -601,6 +608,12 @@ final class ClickHouseEntitySpawnUpdates implements ConsumerEntitySpawnUpdates {
             }
         }
         return values;
+    }
+
+    private static void addKey(final Map<Long, RollbackRowKey> keys, final long rowId, final RollbackRowKey key) {
+        if (rowId > 0 && key != null) {
+            keys.put(rowId, key);
+        }
     }
 
     private static void addPositive(Set<Long> values, long value) {

@@ -82,6 +82,7 @@ database. It shows:
 - Database and table prefix.
 - Writer mode: exclusive (`database-lock`), shared, or ownership lost.
 - Consumer state, queue size and `clickhouse-consumer-delay`.
+- ClickHouse work that has been running for over a second, with its duration.
 - Server version, uptime and round-trip time.
 - Storage: rows, compressed size, compression ratio and active parts, in
   total and for the 5 largest tables. `/co clickhouse tables` lists every table.
@@ -93,6 +94,37 @@ The server figures come from `system.parts`, `system.mutations`,
 `system.merges` and `system.disks`. They count only tables in the configured
 database whose names start with the prefix. Code: `command/ClickHouseCommand`,
 `CommandRouter`.
+
+### Slow ClickHouse work
+
+Lines starting with `[ClickHouse slow]` show what is taking time:
+
+- Work that took over 1 second is logged when it finishes, as a warning from
+  10 seconds.
+- Work still running after 30 seconds is logged then, and every 60 seconds after.
+- Covered: rollback target lookups, entity state lookups, lookup and rollback
+  queries, consumer writes and whole consumer passes.
+- Lookup lines name the kind of filters used, never player names or messages.
+
+Code: `ClickHouseSlowLog`.
+
+## Performance
+
+### Rollback updates find rows by time and position
+
+After a rollback or restore, the consumer looks up each affected row before
+marking it. Upstream searches by row ID only, which scans most of `event_data`
+and blocks the consumer for minutes on a large table. The fork also passes the
+row's time, world, x and z, which are part of the table's sorting key.
+
+- No schema change. Servers with and without this change can share a database.
+- Rows without a time and position, or not found under them, still use the row ID
+  scan. The log says so when that happens.
+- Upstream groups up to 50,000 rows per lookup since `d38dbe75`, but still searches
+  by row ID. The fork passes the time and position into those grouped lookups too.
+- Code: `RollbackRowKey`, `ClickHouseTargetResolver`,
+  `ClickHouseConsumerWriteBatch`, `RollbackUpdateProcess`, `Consumer`,
+  `EntitySpawnRollbackHandler`.
 
 ## Build
 

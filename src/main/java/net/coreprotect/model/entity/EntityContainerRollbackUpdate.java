@@ -51,9 +51,16 @@ public final class EntityContainerRollbackUpdate {
         List<Object[]> copy = new ArrayList<>(rows.size());
         for (Object[] row : rows) {
             if (row != null && row.length > 9 && row[0] instanceof Long && row[9] instanceof Integer) {
-                Object[] rowCopy = new Object[10];
+                final Object[] rowCopy = new Object[11];
                 rowCopy[0] = row[0];
                 rowCopy[9] = row[9];
+                if (row.length > 10) {
+                    // Time, x, z and world locate the row; see RollbackRowKey.
+                    rowCopy[1] = row[1];
+                    rowCopy[3] = row[3];
+                    rowCopy[5] = row[5];
+                    rowCopy[10] = row[10];
+                }
                 copy.add(rowCopy);
             }
         }

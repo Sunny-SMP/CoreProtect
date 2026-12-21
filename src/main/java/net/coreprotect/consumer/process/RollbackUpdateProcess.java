@@ -3,23 +3,23 @@ package net.coreprotect.consumer.process;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Set;
 
 import net.coreprotect.consumer.Consumer;
 import net.coreprotect.consumer.QueuePayload;
 import net.coreprotect.database.ConsumerWriteBatch;
 import net.coreprotect.database.clickhouse.ClickHouseConsumerWriteBatch;
+import net.coreprotect.model.rollback.RollbackRowKey;
 import net.coreprotect.model.rollback.RollbackUpdateTargets;
 import net.coreprotect.utility.MaterialUtils;
 
 class RollbackUpdateProcess {
 
     static int prefetch(ClickHouseConsumerWriteBatch batch, List<Object[]> records, Map<Integer, Object> objects, int first) throws SQLException {
-        Map<Integer, Set<Long>> targets = new HashMap<>();
+        final Map<Integer, Map<Long, RollbackRowKey>> targets = new HashMap<>();
         int remaining = ClickHouseConsumerWriteBatch.ROLLBACK_PREFETCH_ROWS;
         int index = first;
         for (; index < records.size() && remaining > 0; index++) {
@@ -40,13 +40,13 @@ class RollbackUpdateProcess {
             int target = Consumer.resolveRollbackTarget((int) record[1]);
             boolean inventory = target == RollbackUpdateTargets.ENTITY_CONTAINER
                     ? Integer.valueOf(1).equals(record[3]) : RollbackUpdateTargets.usesInventoryRollbackState(target);
-            Set<Long> ids = targets.computeIfAbsent(target, ignored -> new LinkedHashSet<>());
+            final Map<Long, RollbackRowKey> ids = targets.computeIfAbsent(target, ignored -> new LinkedHashMap<>());
             for (Object value : rows) {
                 if (value instanceof Object[]) {
                     Object[] row = (Object[]) value;
                     if (row.length > 9 && row[0] instanceof Long && row[9] instanceof Integer
                             && MaterialUtils.rolledBack((int) row[9], inventory) == (int) record[6]) {
-                        ids.add((Long) row[0]);
+                        ids.put((Long) row[0], RollbackRowKey.fromRow(row));
                     }
                 }
             }

@@ -8,7 +8,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +34,7 @@ import net.coreprotect.database.DatabaseType;
 import net.coreprotect.database.DuckDBRecovery;
 import net.coreprotect.database.clickhouse.ClickHouseConsumerWriteBatch;
 import net.coreprotect.language.Phrase;
+import net.coreprotect.model.rollback.RollbackRowKey;
 import net.coreprotect.model.rollback.RollbackUpdateTargets;
 import net.coreprotect.services.CoreProtectRuntime;
 import net.coreprotect.thread.Scheduler;
@@ -1356,7 +1357,7 @@ public class Consumer extends Process implements Runnable, Thread.UncaughtExcept
     }
 
     private static int prefetchRollbackUpdates(ClickHouseConsumerWriteBatch batch, List<RollbackUpdateEntry> entries, int first) throws SQLException {
-        Map<Integer, Set<Long>> targets = new HashMap<>();
+        final Map<Integer, Map<Long, RollbackRowKey>> targets = new HashMap<>();
         int remaining = ClickHouseConsumerWriteBatch.ROLLBACK_PREFETCH_ROWS;
         int index = first;
         for (; index < entries.size() && remaining > 0; index++) {
@@ -1374,7 +1375,8 @@ public class Consumer extends Process implements Runnable, Thread.UncaughtExcept
             catch (IllegalArgumentException invalidEntry) {
                 break;
             }
-            targets.computeIfAbsent(target, ignored -> new LinkedHashSet<>()).addAll(entry.rowIds());
+            final Map<Long, RollbackRowKey> ids = targets.computeIfAbsent(target, ignored -> new LinkedHashMap<>());
+            entry.rowIds().forEach(rowId -> ids.put(rowId, null));
             remaining -= entry.rowIds().size();
         }
         batch.prefetchRollbackTargets(targets);

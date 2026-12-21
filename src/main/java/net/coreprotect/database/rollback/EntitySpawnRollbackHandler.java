@@ -39,6 +39,7 @@ import net.coreprotect.listener.player.InventoryChangeListener;
 import net.coreprotect.model.entity.EntitySpawnData;
 import net.coreprotect.model.entity.EntitySpawnRecord;
 import net.coreprotect.model.rollback.RollbackRowSnapshot;
+import net.coreprotect.model.rollback.RollbackRowKey;
 import net.coreprotect.model.rollback.RollbackUpdateTargets;
 import net.coreprotect.paper.PaperAdapter;
 import net.coreprotect.thread.Scheduler;
@@ -131,10 +132,10 @@ public final class EntitySpawnRollbackHandler {
                         skippedCompositeRows.add(record.getRowId());
                         continue;
                     }
-                    directTransitions.add(NoWorldTransition.compositeRollback(record, spawnBlockRowId, killBlockRowId, spawnBlockRowTime, killBlockRowTime, location, state));
+                    directTransitions.add(NoWorldTransition.compositeRollback(record, spawnBlockRowId, killBlockRowId, spawnBlockRowTime, killBlockRowTime, location, state).withBlockRows(row, killRow));
                 }
                 else {
-                    scheduledWork.add(Work.compositeRollback(spawnBlockRowId, killBlockRowId, spawnBlockRowTime, killBlockRowTime, record.getKillRowId(), record, type, location, data, transactions));
+                    scheduledWork.add(Work.compositeRollback(spawnBlockRowId, killBlockRowId, spawnBlockRowTime, killBlockRowTime, record.getKillRowId(), record, type, location, data, transactions).withBlockRows(row, killRow));
                 }
                 containerRowsByTrackingId.remove(record.getRowId());
                 if (preview == 0) {
@@ -148,7 +149,7 @@ public final class EntitySpawnRollbackHandler {
                 long killBlockRowTime = rowTime(killRow);
                 pairedKillRows.add(record.getKillRowId());
                 compositeSpawnRows.add(record.getRowId());
-                directTransitions.add(NoWorldTransition.compositeRestore(record, spawnBlockRowId, killBlockRowId, spawnBlockRowTime, killBlockRowTime, transactions));
+                directTransitions.add(NoWorldTransition.compositeRestore(record, spawnBlockRowId, killBlockRowId, spawnBlockRowTime, killBlockRowTime, transactions).withBlockRows(row, killRow));
                 containerRowsByTrackingId.remove(record.getRowId());
                 if (preview == 0) {
                     requiredRows.add(record.getRowId());
@@ -167,7 +168,7 @@ public final class EntitySpawnRollbackHandler {
             List<Object[]> transactions = containerRowsByTrackingId.getOrDefault(record.getRowId(), Collections.emptyList());
             Work work;
             if (rollbackType == 0) {
-                work = Work.spawnRemoval(blockRowId, blockRowTime, record, getRemovalLocation(record), transactions);
+                work = Work.spawnRemoval(blockRowId, blockRowTime, record, getRemovalLocation(record), transactions).withBlockRows(row, null);
                 if (record.isRemoved()) {
                     continue;
                 }
@@ -185,7 +186,7 @@ public final class EntitySpawnRollbackHandler {
                 if (record.getState() == null || location == null || type == null || type == EntityType.UNKNOWN) {
                     continue;
                 }
-                work = Work.spawnRestore(blockRowId, blockRowTime, record, type, location, transactions);
+                work = Work.spawnRestore(blockRowId, blockRowTime, record, type, location, transactions).withBlockRows(row, null);
                 scheduledWork.add(work);
                 containerRowsByTrackingId.remove(record.getRowId());
             }
@@ -218,7 +219,7 @@ public final class EntitySpawnRollbackHandler {
                 if (!record.isRemoved() || data == null || location == null || type == null || type == EntityType.UNKNOWN) {
                     continue;
                 }
-                scheduledWork.add(Work.killRollback(blockRowId, blockRowTime, killRowId, record, type, location, data, transactions));
+                scheduledWork.add(Work.killRollback(blockRowId, blockRowTime, killRowId, record, type, location, data, transactions).withBlockRows(row, null));
                 containerRowsByTrackingId.remove(record.getRowId());
             }
             else if (record.isRemoved()) {
@@ -229,7 +230,7 @@ public final class EntitySpawnRollbackHandler {
                 if (location == null) {
                     continue;
                 }
-                scheduledWork.add(Work.killRestore(blockRowId, blockRowTime, killRowId, record, location, transactions));
+                scheduledWork.add(Work.killRestore(blockRowId, blockRowTime, killRowId, record, location, transactions).withBlockRows(row, null));
                 containerRowsByTrackingId.remove(record.getRowId());
             }
 
@@ -1660,7 +1661,7 @@ public final class EntitySpawnRollbackHandler {
                 return true;
             }
             try {
-                publishTransition(data, value.appliedTransactions);
+                publishTransition(data.withBlockRowKeys(value.blockRowKey, value.killBlockRowKey), value.appliedTransactions);
                 if (snapshotBuilder != null && preview == 0) {
                     if (value.blockRowId > 0L) {
                         snapshotBuilder.record(RollbackUpdateTargets.BLOCK, value.blockRowId, value.blockRowTime);
@@ -1842,6 +1843,11 @@ public final class EntitySpawnRollbackHandler {
             this.transactions = new ArrayList<>(transactions);
         }
 
+        private NoWorldTransition withBlockRows(final Object[] blockRow, final Object[] pairedBlockRow) {
+            return new NoWorldTransition(trackingRowId, data.withBlockRowKeys(RollbackRowKey.fromRow(blockRow), RollbackRowKey.fromRow(pairedBlockRow)),
+                    blockRowTime, pairedBlockRowTime, count, transactions);
+        }
+
         private static NoWorldTransition compositeRestore(EntitySpawnRecord record, long spawnBlockRowId, long killBlockRowId, long spawnBlockRowTime, long killBlockRowTime, List<Object[]> transactions) {
             return new NoWorldTransition(record.getRowId(), EntitySpawnData.compositeRestore(spawnBlockRowId, killBlockRowId, record.getRowId(), record.getKillRowId()), spawnBlockRowTime, killBlockRowTime, 2, transactions);
         }
@@ -1873,6 +1879,8 @@ public final class EntitySpawnRollbackHandler {
         private ItemStack[] originalTransactionContents;
         private ItemStack[] transactionContents;
         private volatile Location location;
+        private RollbackRowKey blockRowKey;
+        private RollbackRowKey killBlockRowKey;
 
         private Work(long blockRowId, long killBlockRowId, long blockRowTime, long killBlockRowTime, int killRowId, EntitySpawnRecord record, WorkOperation operation, EntityType type, Location location, List<Object> killData, List<Object[]> transactions) {
             this.blockRowId = blockRowId;
@@ -1886,6 +1894,12 @@ public final class EntitySpawnRollbackHandler {
             this.location = location == null ? null : location.clone();
             this.killData = killData;
             this.transactions = new ArrayList<>(transactions);
+        }
+
+        private Work withBlockRows(final Object[] blockRow, final Object[] killBlockRow) {
+            blockRowKey = RollbackRowKey.fromRow(blockRow);
+            killBlockRowKey = RollbackRowKey.fromRow(killBlockRow);
+            return this;
         }
 
         private static Work spawnRemoval(long blockRowId, long blockRowTime, EntitySpawnRecord record, Location location, List<Object[]> transactions) {
