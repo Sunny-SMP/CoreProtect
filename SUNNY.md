@@ -73,6 +73,27 @@ logs a one-line build summary at startup. Code: `services/BuildMetadata`,
 Code: `ClickHouseMigrationLog` (with its `StartupTimer`), `ClickHouseDatabase`,
 `ClickHouseSchemaUpgrade`, `ClickHouseStartupReconciler`, `patch/script/__2_25_1`.
 
+### `/co clickhouse` status command
+
+`/co clickhouse` (alias `/co ch`) shows the ClickHouse state. It needs the
+`coreprotect.status` permission and works only when ClickHouse is the active
+database. It shows:
+
+- Database and table prefix.
+- Writer mode: exclusive (`database-lock`), shared, or ownership lost.
+- Consumer state, queue size and `clickhouse-consumer-delay`.
+- Server version, uptime and round-trip time.
+- Storage: rows, compressed size, compression ratio and active parts, in
+  total and for the 5 largest tables. `/co clickhouse tables` lists every table.
+- Pending and failing mutations, and running merges.
+- Free space per ClickHouse disk. This line is left out if the account cannot
+  read `system.disks`.
+
+The server figures come from `system.parts`, `system.mutations`,
+`system.merges` and `system.disks`. They count only tables in the configured
+database whose names start with the prefix. Code: `command/ClickHouseCommand`,
+`CommandRouter`.
+
 ## Build
 
 ### Maven update (`9331d3ff`)
