@@ -220,7 +220,7 @@ public class PluginInitializationService {
 
         // Start tick time monitor (only used where native tick timings are unavailable)
         TickTimeMonitor.initialize(plugin);
-        ConsumerQueueAlert.initialize(plugin);
+        ConsumerQueueAlert.initialize();
 
         // Start cache cleanup thread
         CacheHandler.startThread();
