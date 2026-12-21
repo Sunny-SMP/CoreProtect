@@ -549,12 +549,21 @@ public final class ClickHouseSchema {
     }
 
     public static String lookupTable(String prefix, String table, String keyPredicate) {
+        return lookupTable(prefix, table, keyPredicate, "");
+    }
+
+    /**
+     * Builds the lookup source for an event family. When alternateKeyPredicate is set, the source is the
+     * UNION ALL of two event scans, one per key predicate, so each scan can use the primary key on its own.
+     * The two predicates must not match the same row.
+     */
+    public static String lookupTable(String prefix, String table, String keyPredicate, String alternateKeyPredicate) {
         String projection = rollbackProjection(table);
         if (projection == null) {
             return ClickHouseIdentifiers.quote(ClickHouseIdentifiers.requirePrefix(prefix) + table, "ClickHouse table");
         }
         String eventData = ClickHouseIdentifiers.quote(ClickHouseIdentifiers.requirePrefix(prefix) + "event_data", "ClickHouse table");
-        return "(" + rollbackSelect(eventData, table, projection, keyPredicate) + ")";
+        return "(" + rollbackSelect(eventData, table, projection, keyPredicate, alternateKeyPredicate) + ")";
     }
 
     private static String rollbackView(Names names, ClickHouseFamily family) {
@@ -564,8 +573,16 @@ public final class ClickHouseSchema {
     }
 
     static String rollbackSelect(String eventData, String table, String projection, String keyPredicate) {
+        return rollbackSelect(eventData, table, projection, keyPredicate, "");
+    }
+
+    private static String rollbackSelect(String eventData, String table, String projection, String keyPredicate, String alternateKeyPredicate) {
+        String source = eventSource(eventData, table, keyPredicate);
+        if (!alternateKeyPredicate.isEmpty()) {
+            source += " UNION ALL " + eventSource(eventData, table, alternateKeyPredicate);
+        }
         return "SELECT " + projection + "," + (table.equals("sign") ? "ifNull(e.rolled_back,0)" : "e.rolled_back") + " AS rolled_back" + locationKeys(ClickHouseFamily.fromTableName(table))
-                + " FROM (" + eventSource(eventData, table, keyPredicate) + ") AS e";
+                + " FROM (" + source + ") AS e";
     }
 
     public static String eventSource(String eventData, String table, String keyPredicate) {

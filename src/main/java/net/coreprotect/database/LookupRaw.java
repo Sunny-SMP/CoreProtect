@@ -1066,6 +1066,15 @@ public class LookupRaw extends Queue {
                 }
             }
 
+            // Radius bounds on raw ClickHouse key columns, pushed into the event scan so the primary key
+            // (family,wid,x,z,...) can skip granules. The full location predicate is still applied outside.
+            String clickHouseLocationKey = "";
+            if (ConfigHandler.databaseType.isClickHouse() && radius != null) {
+                final boolean keyWorld = restrictWorld || entitySpawnLocation || entityContainerLocation || entityInteractionLocation;
+                clickHouseLocationKey = (keyWorld ? "_key_wid=" + locationWorldId + " AND " : "")
+                        + "_key_x>=" + radius[1] + " AND _key_x<=" + radius[2] + " AND _key_z>=" + radius[5] + " AND _key_z<=" + radius[6];
+            }
+
             if (entitySpawnLocation || entityContainerLocation || entityInteractionLocation) {
                 int wid = locationWorldId;
                 String originalLocation = "(" + LocationQuery.predicate("wid", "=" + wid) + (bounds.isEmpty() ? "" : " AND " + bounds) + ")";
@@ -1371,10 +1380,26 @@ public class LookupRaw extends Queue {
                         + " ORDER BY time DESC,id DESC LIMIT " + (useCursor ? limitCount : (long) pageOffset + limitCount);
             }
 
+            // The metadata index is keyed by user, so a radius lookup reads the events, which are keyed by location.
             ClickHouseLookup clickHouseLookup = ConfigHandler.databaseType.isClickHouse()
                     ? new ClickHouseLookup(ConfigHandler.prefix, !lookup || (!count && !selectPageRows && !summary)
                             || (rollbackState != null && rollbackState != LookupRollbackState.ANY),
-                            count || selectPageRows || summary, users, startTime, endTime) : null;
+                            (count || selectPageRows || summary) && clickHouseLocationKey.isEmpty(), users, startTime, endTime) : null;
+            final String clickHouseKey = clickHouseKey(timeQuery, clickHouseLocationKey);
+            final String clickHouseEntityContainerKey = entityContainerLocation ? timeQuery : clickHouseKey;
+            final String clickHouseEntityInteractionKey = entityInteractionLocation ? timeQuery : clickHouseKey;
+            // Entity spawns also match by the entity's current location, so block rows outside the radius
+            // are read by a second scan restricted to the spawn rows' rowids.
+            String clickHouseBlockKey = clickHouseKey;
+            String clickHouseBlockAlternateKey = "";
+            if (entitySpawnLocation && !clickHouseLocationKey.isEmpty()) {
+                if (entitySpawnCurrentLocationQuery.isEmpty()) {
+                    clickHouseBlockKey = timeQuery;
+                }
+                else {
+                    clickHouseBlockAlternateKey = clickHouseKey(timeQuery, "NOT (" + clickHouseLocationKey + ") AND " + entitySpawnCurrentLocationQuery);
+                }
+            }
 
             boolean chatLookup = actionList.contains(LookupActions.CHAT);
             boolean commandLookup = actionList.contains(LookupActions.COMMAND);
@@ -1419,7 +1444,7 @@ public class LookupRaw extends Queue {
                 }
 
                 String sourceQuery = restrictSource(inventoryBlockQuery, pageRows, InventorySources.BLOCK);
-                String sourceTable = sourceTable(statement, "block", locationWorldId, sourceBounds, entityContext, entitySpawnLocation, pageRows, clickHouseLookup, pageRows == null ? timeQuery : sourceQuery.trim());
+                String sourceTable = sourceTable(statement, "block", locationWorldId, sourceBounds, entityContext, entitySpawnLocation, pageRows, clickHouseLookup, pageRows == null ? clickHouseBlockKey : sourceQuery.trim(), pageRows == null ? clickHouseBlockAlternateKey : "", null);
                 query = unionSelect + blockQuery(rows, sourceTable, index, sourceQuery, entitySpawnLocationQuery, originalBlockLocationQuery, currentBlockLocationQuery, count) + unionLimit + ") UNION ALL ";
                 itemLookup = true;
             }
@@ -1429,14 +1454,14 @@ public class LookupRaw extends Queue {
                     rows = "rowid as id,time," + userColumn + ",wid,x,y,z,type,metadata,data,amount,action,rolled_back,0 as entity_spawn_rowid";
                 }
                 String containerSourceQuery = restrictSource(queryNonBlock, pageRows, InventorySources.CONTAINER);
-                String containerTable = sourceTable(statement, "container", locationWorldId, sourceBounds, entityContext, false, pageRows, clickHouseLookup, pageRows == null ? timeQuery : containerSourceQuery.trim());
+                String containerTable = sourceTable(statement, "container", locationWorldId, sourceBounds, entityContext, false, pageRows, clickHouseLookup, pageRows == null ? clickHouseKey : containerSourceQuery.trim());
                 query = query + unionSelect + "SELECT 1 as tbl," + rows + " FROM " + containerTable + " WHERE" + containerSourceQuery + unionLimit + ") UNION ALL ";
 
                 if (!count && !selectPageRows) {
                     rows = "rowid as id,time," + userColumn + ",wid,x,y,z,type,metadata,data,amount,action,rolled_back,entity_spawn_rowid";
                 }
                 String entityContainerSourceQuery = restrictSource(queryEntityContainer, pageRows, InventorySources.ENTITY_CONTAINER);
-                String entityContainerTable = sourceTable(statement, "entity_container", locationWorldId, sourceBounds, entityContext, entityContainerLocation, pageRows, clickHouseLookup, pageRows == null ? timeQuery : entityContainerSourceQuery.trim(), entityContainerId);
+                String entityContainerTable = sourceTable(statement, "entity_container", locationWorldId, sourceBounds, entityContext, entityContainerLocation, pageRows, clickHouseLookup, pageRows == null ? clickHouseEntityContainerKey : entityContainerSourceQuery.trim(), entityContainerId);
                 query = query + unionSelect + "SELECT " + InventorySources.ENTITY_CONTAINER + " as tbl," + rows + " FROM " + entityContainerTable + " WHERE" + entityContainerSourceQuery + unionLimit + ") UNION ALL ";
 
                 if (!count && !selectPageRows) {
@@ -1451,7 +1476,7 @@ public class LookupRaw extends Queue {
                 }
 
                 String itemSourceQuery = restrictSource(queryNonBlock, pageRows, InventorySources.ITEM);
-                String itemTable = sourceTable(statement, "item", locationWorldId, sourceBounds, entityContext, false, pageRows, clickHouseLookup, pageRows == null ? timeQuery : itemSourceQuery.trim());
+                String itemTable = sourceTable(statement, "item", locationWorldId, sourceBounds, entityContext, false, pageRows, clickHouseLookup, pageRows == null ? clickHouseKey : itemSourceQuery.trim());
                 query = query + unionSelect + "SELECT 2 as tbl," + rows + " FROM " + itemTable + " WHERE" + itemSourceQuery + unionLimit + ")";
             }
 
@@ -1461,7 +1486,7 @@ public class LookupRaw extends Queue {
                 }
                 if (entityContainerId == null) {
                     String sourceQuery = restrictSource(queryNonBlock, pageRows, 0);
-                    String sourceTable = sourceTable(statement, "container", locationWorldId, sourceBounds, entityContext, false, pageRows, clickHouseLookup, pageRows == null ? timeQuery : sourceQuery.trim());
+                    String sourceTable = sourceTable(statement, "container", locationWorldId, sourceBounds, entityContext, false, pageRows, clickHouseLookup, pageRows == null ? clickHouseKey : sourceQuery.trim());
                     query = unionSelect + "SELECT 0 as tbl," + rows + " FROM " + sourceTable + " WHERE" + sourceQuery + unionLimit + ")";
                 }
                 if (includeEntityContainers) {
@@ -1472,7 +1497,7 @@ public class LookupRaw extends Queue {
                         rows = "rowid as id,time," + userColumn + ",wid,x,y,z,type,metadata,data,amount,action,rolled_back,entity_spawn_rowid";
                     }
                     String sourceQuery = restrictSource(queryEntityContainer, pageRows, InventorySources.ENTITY_CONTAINER);
-                    String sourceTable = sourceTable(statement, "entity_container", locationWorldId, sourceBounds, entityContext, entityContainerLocation, pageRows, clickHouseLookup, pageRows == null ? timeQuery : sourceQuery.trim(), entityContainerId);
+                    String sourceTable = sourceTable(statement, "entity_container", locationWorldId, sourceBounds, entityContext, entityContainerLocation, pageRows, clickHouseLookup, pageRows == null ? clickHouseEntityContainerKey : sourceQuery.trim(), entityContainerId);
                     query += unionSelect + "SELECT " + InventorySources.ENTITY_CONTAINER + " as tbl," + rows + " FROM " + sourceTable + " WHERE" + sourceQuery + unionLimit + ")";
                 }
                 if (!count) {
@@ -1486,7 +1511,7 @@ public class LookupRaw extends Queue {
                         rows = "rowid as id,time," + userColumn + ",wid,x,y,z,type,meta as metadata,data,-1 as amount,action,rolled_back,0 as entity_spawn_rowid";
                     }
                     String sourceQuery = restrictSource(blockSourceQuery, pageRows, InventorySources.BLOCK);
-                    String sourceTable = sourceTable(statement, "block", locationWorldId, sourceBounds, entityContext, entitySpawnLocation, pageRows, clickHouseLookup, pageRows == null ? timeQuery : sourceQuery.trim());
+                    String sourceTable = sourceTable(statement, "block", locationWorldId, sourceBounds, entityContext, entitySpawnLocation, pageRows, clickHouseLookup, pageRows == null ? clickHouseBlockKey : sourceQuery.trim(), pageRows == null ? clickHouseBlockAlternateKey : "", null);
                     query = unionSelect + blockQuery(rows, sourceTable, index, sourceQuery, entitySpawnLocationQuery, originalBlockLocationQuery, currentBlockLocationQuery, count) + unionLimit + ")";
                 }
 
@@ -1494,7 +1519,7 @@ public class LookupRaw extends Queue {
                     rows = "rowid as id,time," + userColumn + ",wid,x,y,z,type,metadata,action as data,-1 as amount," + LookupActions.INTERACTION + " as action,rolled_back,entity_spawn_rowid";
                 }
                 String sourceQuery = restrictSource(queryEntityInteraction, pageRows, InventorySources.ENTITY_INTERACTION);
-                String sourceTable = sourceTable(statement, "entity_interaction", locationWorldId, sourceBounds, entityContext, entityInteractionLocation, pageRows, clickHouseLookup, pageRows == null ? timeQuery : sourceQuery.trim());
+                String sourceTable = sourceTable(statement, "entity_interaction", locationWorldId, sourceBounds, entityContext, entityInteractionLocation, pageRows, clickHouseLookup, pageRows == null ? clickHouseEntityInteractionKey : sourceQuery.trim());
                 query += " UNION ALL " + unionSelect + "SELECT " + InventorySources.ENTITY_INTERACTION + " as tbl," + rows + " FROM " + sourceTable + " WHERE" + sourceQuery + unionLimit + ")";
                 if (!count) {
                     queryOrder = " ORDER BY time DESC, tbl DESC, id DESC";
@@ -1511,7 +1536,11 @@ public class LookupRaw extends Queue {
                                 : queryTable.equals("entity_interaction") && entityInteractionLocation;
                 baseQuery = restrictSource(baseQuery, pageRows, 0);
                 Integer exactEntitySpawnRowId = queryTable.equals("entity_container") ? entityContainerId : null;
-                String sourceTable = sourceTable(statement, queryTable, locationWorldId, sourceBounds, entityContext, entityFallback, pageRows, clickHouseLookup, pageRows == null ? timeQuery : baseQuery.trim(), exactEntitySpawnRowId);
+                final boolean blockTable = queryTable.equals("block");
+                final String fallbackKey = blockTable ? clickHouseBlockKey
+                        : queryTable.equals("container") || queryTable.equals("item") ? clickHouseKey : timeQuery;
+                String sourceTable = sourceTable(statement, queryTable, locationWorldId, sourceBounds, entityContext, entityFallback, pageRows, clickHouseLookup, pageRows == null ? fallbackKey : baseQuery.trim(),
+                        pageRows == null && blockTable ? clickHouseBlockAlternateKey : "", exactEntitySpawnRowId);
                 query = queryTable.equals("block")
                         ? blockQuery(rows, sourceTable, index, baseQuery, entitySpawnLocationQuery, originalBlockLocationQuery, currentBlockLocationQuery, count)
                         : "SELECT 0 as tbl," + rows + " FROM " + sourceTable + " " + index + "WHERE" + baseQuery;
@@ -1680,6 +1709,13 @@ public class LookupRaw extends Queue {
         }
     }
 
+    private static String clickHouseKey(final String timeQuery, final String locationKey) {
+        if (locationKey.isEmpty()) {
+            return timeQuery;
+        }
+        return timeQuery.isEmpty() ? locationKey : timeQuery + " AND " + locationKey;
+    }
+
     private static String restrictSource(String query, Map<Integer, List<PageRow>> pageRows, int source) {
         if (pageRows != null) {
             List<PageRow> rows = pageRows.get(source);
@@ -1708,9 +1744,13 @@ public class LookupRaw extends Queue {
     }
 
     private static String sourceTable(Statement statement, String table, int worldId, Integer[] sourceBounds, EntityLookupContext entityContext, boolean entityFallback, Map<Integer, List<PageRow>> pageRows, ClickHouseLookup clickHouseLookup, String keyPredicate, Integer exactEntitySpawnRowId) throws Exception {
+        return sourceTable(statement, table, worldId, sourceBounds, entityContext, entityFallback, pageRows, clickHouseLookup, keyPredicate, "", exactEntitySpawnRowId);
+    }
+
+    private static String sourceTable(Statement statement, String table, int worldId, Integer[] sourceBounds, EntityLookupContext entityContext, boolean entityFallback, Map<Integer, List<PageRow>> pageRows, ClickHouseLookup clickHouseLookup, String keyPredicate, String alternateKeyPredicate, Integer exactEntitySpawnRowId) throws Exception {
         String tableName = ConfigHandler.prefix + table;
         if (ConfigHandler.databaseType.isClickHouse()) {
-            return clickHouseLookup.lookupTable(table, keyPredicate);
+            return clickHouseLookup.lookupTable(table, keyPredicate, alternateKeyPredicate);
         }
         if (!ConfigHandler.databaseType.isDuckDB() || pageRows != null) {
             return tableName;

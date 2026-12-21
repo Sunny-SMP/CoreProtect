@@ -28,8 +28,12 @@ public final class ClickHouseLookup {
     }
 
     public String lookupTable(String table, String predicate) {
-        if (!metadata || !ClickHouseLookupIndex.indexed(table)) {
-            return ClickHouseSchema.lookupTable(prefix, table, predicate);
+        return lookupTable(table, predicate, "");
+    }
+
+    public String lookupTable(String table, String predicate, String alternatePredicate) {
+        if (!metadata || !ClickHouseLookupIndex.indexed(table) || !alternatePredicate.isEmpty()) {
+            return ClickHouseSchema.lookupTable(prefix, table, predicate, alternatePredicate);
         }
         joined |= state && !table.equals("entity_interaction");
         String eventTable = ClickHouseIdentifiers.quote(prefix + "event_data", "ClickHouse table");
