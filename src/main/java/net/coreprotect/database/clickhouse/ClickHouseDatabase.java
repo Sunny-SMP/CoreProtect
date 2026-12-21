@@ -25,6 +25,7 @@ import net.coreprotect.config.ConfigHandler;
 import net.coreprotect.database.ConsumerWriteBatch.ReferenceKind;
 import net.coreprotect.database.Database;
 import net.coreprotect.database.DatabaseMappingCache;
+import net.coreprotect.model.rollback.RollbackRowKey;
 import net.coreprotect.patch.BuildVersion;
 import net.coreprotect.utility.Chat;
 import net.coreprotect.utility.Throwables;
@@ -574,14 +575,14 @@ public final class ClickHouseDatabase implements AutoCloseable {
         return targetResolver.resolve(family, rowIds);
     }
 
-    Map<Long, ClickHouseEventPointer> resolveAvailableEventPointers(ClickHouseFamily family, List<Long> rowIds) throws SQLException {
+    Map<Long, ClickHouseEventPointer> resolveAvailableEventPointers(final ClickHouseFamily family, final List<Long> rowIds, final Map<Long, RollbackRowKey> keys) throws SQLException {
         ensureOpen();
-        return targetResolver.resolveAvailable(family, rowIds);
+        return targetResolver.resolveAvailable(family, rowIds, keys);
     }
 
-    Map<Long, ClickHouseEventPointer> resolveAvailableBlockTargets(List<Long> rowIds, Map<Long, Integer> actions) throws SQLException {
+    Map<Long, ClickHouseEventPointer> resolveAvailableBlockTargets(final List<Long> rowIds, final Map<Long, RollbackRowKey> keys, final Map<Long, Integer> actions) throws SQLException {
         ensureOpen();
-        return targetResolver.resolveAvailableBlocks(rowIds, actions);
+        return targetResolver.resolveAvailableBlocks(rowIds, keys, actions);
     }
 
     public long purge(long startTime, long endTime, int worldId, List<Integer> blockTypes, boolean optimize) throws SQLException {

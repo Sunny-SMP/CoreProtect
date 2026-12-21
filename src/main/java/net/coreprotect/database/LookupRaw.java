@@ -28,6 +28,7 @@ import net.coreprotect.config.ConfigHandler;
 import net.coreprotect.consumer.Consumer;
 import net.coreprotect.consumer.Queue;
 import net.coreprotect.database.clickhouse.ClickHouseLookup;
+import net.coreprotect.database.clickhouse.ClickHouseSlowLog;
 import net.coreprotect.database.lookup.SignLookupText;
 import net.coreprotect.database.statement.EntitySpawnStatement;
 import net.coreprotect.database.statement.SignStatement;
@@ -422,7 +423,7 @@ public class LookupRaw extends Queue {
         if (clickHouseLookup == null) {
             return statement.executeQuery(sql);
         }
-        try {
+        try (final ClickHouseSlowLog.Operation ignored = ClickHouseSlowLog.track("Rollback snapshot query")) {
             return statement.executeQuery(clickHouseLookup.query(statement, sql, false));
         }
         catch (SQLException exception) {
@@ -1542,6 +1543,8 @@ public class LookupRaw extends Queue {
             if (pageRows != null) {
                 messageFilterBindings.clear();
             }
+            final ClickHouseSlowLog.Operation timer = clickHouseLookup == null ? null : ClickHouseSlowLog.track(describeLookup(
+                    count ? "count" : summary ? "summary" : selectPageRows ? "page" : lookup ? "rows" : "rollback rows", !users.isEmpty(), radius != null, restrictWorld, startTime));
             try {
                 results = executeQuery(statement, clickHouseLookup == null ? query : clickHouseLookup.query(statement, query, false), messageFilterBindings);
             }
@@ -1550,6 +1553,11 @@ public class LookupRaw extends Queue {
                     throw exception;
                 }
                 results = executeQuery(statement, clickHouseLookup.query(statement, query, true), messageFilterBindings);
+            }
+            finally {
+                if (timer != null) {
+                    timer.close();
+                }
             }
         }
         catch (Exception e) {
@@ -2319,6 +2327,13 @@ public class LookupRaw extends Queue {
             query += " LIMIT " + limitCount + " OFFSET " + limitOffset;
         }
         return query;
+    }
+
+    /** Describes which filters a lookup used, without the values, to explain why it was slow. */
+    private static String describeLookup(final String kind, final boolean byUser, final boolean byRadius, final boolean byWorld, final long startTime) {
+        final long hours = startTime > 0 ? Math.max(1L, (System.currentTimeMillis() / 1000L - startTime) / 3600L) : 0L;
+        return "Lookup query (" + kind + (byUser ? ", user filter" : "") + (byRadius ? ", radius" : byWorld ? ", world, no radius" : ", no location")
+                + (hours > 0 ? ", last " + hours + "h" : ", all time") + ")";
     }
 
     private static ResultSet executeQuery(Statement statement, String query, List<String> bindings) throws Exception {

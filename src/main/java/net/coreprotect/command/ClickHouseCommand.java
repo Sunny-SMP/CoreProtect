@@ -7,6 +7,7 @@ import net.coreprotect.consumer.process.Process;
 import net.coreprotect.database.Database;
 import net.coreprotect.database.DatabaseType;
 import net.coreprotect.database.clickhouse.ClickHouseDatabase;
+import net.coreprotect.database.clickhouse.ClickHouseSlowLog;
 import net.coreprotect.language.Phrase;
 import net.coreprotect.utility.Chat;
 import net.coreprotect.utility.Color;
@@ -78,6 +79,9 @@ public final class ClickHouseCommand {
         }
         lines.add(line("Writer", writer));
         lines.add(line("Consumer", consumerState(config)));
+        for (final String operation : ClickHouseSlowLog.running()) {
+            lines.add(line("Running", operation));
+        }
 
         final ClickHouseDatabase clickHouse;
         try {

@@ -26,6 +26,7 @@ import net.coreprotect.database.ConsumerEntitySpawnUpdates;
 import net.coreprotect.database.ConsumerWriteBatch;
 import net.coreprotect.database.Database;
 import net.coreprotect.model.entity.EntitySpawnIdentity;
+import net.coreprotect.model.rollback.RollbackRowKey;
 import net.coreprotect.model.rollback.RollbackUpdateTargets;
 import net.coreprotect.utility.ErrorReporter;
 import net.coreprotect.utility.StringUtils;
@@ -89,7 +90,9 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
         boolean published = false;
         try {
             entitySpawnUpdates.validateKillLinks();
-            database.publish(current);
+            try (final ClickHouseSlowLog.Operation ignored = ClickHouseSlowLog.track("Consumer write (" + current.size() + " rows)")) {
+                database.publish(current);
+            }
             published = true;
             try {
                 Map<Integer, String> blockData = localReferences.get(ReferenceKind.BLOCK_DATA);
@@ -384,17 +387,24 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
         events().addEntityInteraction(time, userId, entitySpawnRowId, worldId, x, y, z, type, action, metadata, rolledBack);
     }
 
-    public void prefetchRollbackTargets(Map<Integer, Set<Long>> groups) throws SQLException {
+    /** Groups map a rollback target to its row IDs. A row ID without a key is found by scanning the event table. */
+    public void prefetchRollbackTargets(final Map<Integer, Map<Long, RollbackRowKey>> groups) throws SQLException {
         requireBatch();
         rollbackTargets.clear();
         EnumMap<ClickHouseFamily, Map<Long, ClickHouseEventPointer>> resolved = new EnumMap<>(ClickHouseFamily.class);
-        for (Map.Entry<Integer, Set<Long>> group : groups.entrySet()) {
+        final EnumMap<ClickHouseFamily, Map<Long, RollbackRowKey>> keys = new EnumMap<>(ClickHouseFamily.class);
+        for (final Map.Entry<Integer, Map<Long, RollbackRowKey>> group : groups.entrySet()) {
             ClickHouseFamily family = rollbackFamily(group.getKey());
             Map<Long, ClickHouseEventPointer> local = localPointers.get(family);
             Map<Long, ClickHouseEventPointer> targets = resolved.computeIfAbsent(family, ignored -> new LinkedHashMap<>());
-            for (Long rowId : group.getValue()) {
+            final Map<Long, RollbackRowKey> familyKeys = keys.computeIfAbsent(family, ignored -> new HashMap<>());
+            for (final Map.Entry<Long, RollbackRowKey> row : group.getValue().entrySet()) {
+                final Long rowId = row.getKey();
                 if (rowId != null && rowId > 0 && (local == null || !local.containsKey(rowId))) {
                     targets.put(rowId, null);
+                    if (row.getValue() != null) {
+                        familyKeys.put(rowId, row.getValue());
+                    }
                 }
             }
         }
@@ -402,7 +412,7 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
             Map<Long, ClickHouseEventPointer> targets = group.getValue();
             if (!targets.isEmpty()) {
                 try {
-                    targets.putAll(database.resolveAvailableEventPointers(group.getKey(), new ArrayList<>(targets.keySet())));
+                    targets.putAll(database.resolveAvailableEventPointers(group.getKey(), new ArrayList<>(targets.keySet()), keys.get(group.getKey())));
                 }
                 catch (SQLDataException | SQLIntegrityConstraintViolationException exception) {
                     if (exception.getSuppressed().length != 0) {
@@ -416,7 +426,26 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
     }
 
     @Override
-    public void updateRolledBack(int target, int rolledBack, List<Long> rowIds) throws Exception {
+    public void updateRolledBack(final int target, final int rolledBack, final List<Long> rowIds) throws Exception {
+        updateRolledBack(target, rolledBack, rowIds, Map.of());
+    }
+
+    @Override
+    public void updateRolledBackRows(final int target, final int rolledBack, final List<Object[]> rows) throws Exception {
+        final List<Long> rowIds = new ArrayList<>(rows.size());
+        final Map<Long, RollbackRowKey> keys = new HashMap<>();
+        for (final Object[] row : rows) {
+            final Long rowId = (Long) row[0];
+            final RollbackRowKey key = RollbackRowKey.fromRow(row);
+            rowIds.add(rowId);
+            if (key != null) {
+                keys.put(rowId, key);
+            }
+        }
+        updateRolledBack(target, rolledBack, rowIds, keys);
+    }
+
+    private void updateRolledBack(final int target, final int rolledBack, final List<Long> rowIds, final Map<Long, RollbackRowKey> keys) throws Exception {
         ClickHouseFamily family = rollbackFamily(target);
         Set<Long> unique = validateRowIds(rowIds);
         Map<Long, ClickHouseEventPointer> resolved = new LinkedHashMap<>();
@@ -439,7 +468,7 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
             }
         }
         if (!remote.isEmpty()) {
-            resolved.putAll(database.resolveAvailableEventPointers(family, remote));
+            resolved.putAll(database.resolveAvailableEventPointers(family, remote, keys));
         }
         for (Long rowId : unique) {
             ClickHouseEventPointer pointer = resolved.get(rowId);
@@ -485,10 +514,10 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
         return batch;
     }
 
-    boolean updateBlockState(long rowId, int rolledBack, int expectedAction) throws Exception {
+    boolean updateBlockState(final long rowId, final RollbackRowKey key, final int rolledBack, final int expectedAction) throws Exception {
         Integer action = localBlockActions.get(rowId);
         if (action == null) {
-            prefetchBlockTargets(java.util.Collections.singleton(rowId));
+            prefetchBlockTargets(Collections.singleton(rowId), key == null ? Map.of() : Map.of(rowId, key));
             action = localBlockActions.get(rowId);
         }
         if (action == null || action != expectedAction) {
@@ -498,7 +527,7 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
         return true;
     }
 
-    void prefetchBlockTargets(Set<Long> rowIds) throws SQLException {
+    void prefetchBlockTargets(final Set<Long> rowIds, final Map<Long, RollbackRowKey> keys) throws SQLException {
         if (rowIds.isEmpty()) {
             return;
         }
@@ -513,7 +542,7 @@ public final class ClickHouseConsumerWriteBatch implements ConsumerWriteBatch {
             return;
         }
         Map<Long, Integer> actions = new HashMap<>();
-        Map<Long, ClickHouseEventPointer> resolved = database.resolveAvailableBlockTargets(remote, actions);
+        Map<Long, ClickHouseEventPointer> resolved = database.resolveAvailableBlockTargets(remote, keys, actions);
         if (!resolved.isEmpty()) {
             Map<Long, ClickHouseEventPointer> pointers = localPointers.computeIfAbsent(ClickHouseFamily.BLOCK, ignored -> new LinkedHashMap<>());
             resolved.forEach(pointers::putIfAbsent);

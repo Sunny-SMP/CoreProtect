@@ -6,6 +6,8 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.EntityType;
 
+import net.coreprotect.model.rollback.RollbackRowKey;
+
 public final class EntitySpawnData {
 
     public static final int MAX_PERSISTENCE_ATTEMPTS = 3;
@@ -39,6 +41,8 @@ public final class EntitySpawnData {
     private final int persistenceAttempts;
     private final EntityInteractionOrigin removalOrigin;
     private final int removalTime;
+    private final RollbackRowKey blockRowKey;
+    private final RollbackRowKey pairedBlockRowKey;
 
     private EntitySpawnData(Operation operation, UUID uuid, UUID previousUuid, EntityType entityType, Location location, long blockRowId, int trackingRowId, byte[] state, int rolledBack, long verificationEpoch, int killRowId, long pairedBlockRowId) {
         this(operation, uuid, previousUuid, entityType, location, blockRowId, trackingRowId, state, rolledBack, verificationEpoch, killRowId, pairedBlockRowId, 0);
@@ -49,6 +53,10 @@ public final class EntitySpawnData {
     }
 
     private EntitySpawnData(Operation operation, UUID uuid, UUID previousUuid, EntityType entityType, Location location, long blockRowId, int trackingRowId, byte[] state, int rolledBack, long verificationEpoch, int killRowId, long pairedBlockRowId, int persistenceAttempts, EntityInteractionOrigin removalOrigin, int removalTime) {
+        this(operation, uuid, previousUuid, entityType, location, blockRowId, trackingRowId, state, rolledBack, verificationEpoch, killRowId, pairedBlockRowId, persistenceAttempts, removalOrigin, removalTime, null, null);
+    }
+
+    private EntitySpawnData(final Operation operation, final UUID uuid, final UUID previousUuid, final EntityType entityType, final Location location, final long blockRowId, final int trackingRowId, final byte[] state, final int rolledBack, final long verificationEpoch, final int killRowId, final long pairedBlockRowId, final int persistenceAttempts, final EntityInteractionOrigin removalOrigin, final int removalTime, final RollbackRowKey blockRowKey, final RollbackRowKey pairedBlockRowKey) {
         this.operation = operation;
         this.uuid = uuid;
         this.previousUuid = previousUuid;
@@ -64,6 +72,8 @@ public final class EntitySpawnData {
         this.persistenceAttempts = persistenceAttempts;
         this.removalOrigin = removalOrigin;
         this.removalTime = removalTime;
+        this.blockRowKey = blockRowKey;
+        this.pairedBlockRowKey = pairedBlockRowKey;
     }
 
     public static EntitySpawnData log(UUID uuid, EntityType entityType, Location location) {
@@ -121,6 +131,12 @@ public final class EntitySpawnData {
         return new EntitySpawnData(Operation.CLAIM_RELEASE, null, null, null, null, 0, trackingRowId, null, 0, -1L, 0, 0);
     }
 
+    /** Returns a copy that also knows where the block rows were logged. Either key may be null. */
+    public EntitySpawnData withBlockRowKeys(final RollbackRowKey blockKey, final RollbackRowKey pairedBlockKey) {
+        return new EntitySpawnData(operation, uuid, previousUuid, entityType, location, blockRowId, trackingRowId, state, rolledBack,
+                verificationEpoch, killRowId, pairedBlockRowId, persistenceAttempts, removalOrigin, removalTime, blockKey, pairedBlockKey);
+    }
+
     public Operation getOperation() {
         return operation;
     }
@@ -171,6 +187,14 @@ public final class EntitySpawnData {
 
     public long getPairedBlockRowId() {
         return pairedBlockRowId;
+    }
+
+    public RollbackRowKey getBlockRowKey() {
+        return blockRowKey;
+    }
+
+    public RollbackRowKey getPairedBlockRowKey() {
+        return pairedBlockRowKey;
     }
 
     public EntityInteractionOrigin getRemovalOrigin() {
