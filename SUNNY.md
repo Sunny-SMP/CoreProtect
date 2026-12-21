@@ -108,6 +108,22 @@ Lines starting with `[ClickHouse slow]` show what is taking time:
 
 Code: `ClickHouseSlowLog`.
 
+### Consumer queue alert
+
+The hidden `consumer-queue-alert` option warns when more items than this are
+waiting to be saved. It is not written to `config.yml`, so add it by hand, for
+example `consumer-queue-alert: 100000`. Missing or `0` turns it off. `/co reload`
+applies a change.
+
+- The warning goes to the console and to players with `coreprotect.dev`. That
+  permission has to be given explicitly: neither ops nor `coreprotect.*` include it.
+- The queue is checked every 5 seconds, and the warning repeats at most once a
+  minute while the queue is over the limit.
+- The count includes items that are being written but are not committed yet.
+  `/co status` leaves those out, so it can show a lower number.
+
+Code: `ConsumerQueueAlert`, `Config`.
+
 ## Performance
 
 ### Rollback updates find rows by time and position

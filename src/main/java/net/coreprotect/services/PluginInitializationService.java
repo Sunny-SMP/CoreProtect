@@ -15,6 +15,7 @@ import net.coreprotect.command.ui.UiBootstrap;
 import net.coreprotect.config.Config;
 import net.coreprotect.config.ConfigHandler;
 import net.coreprotect.consumer.Consumer;
+import net.coreprotect.consumer.ConsumerQueueAlert;
 import net.coreprotect.database.DuckDBRecovery;
 import net.coreprotect.language.Language;
 import net.coreprotect.language.Phrase;
@@ -138,6 +139,7 @@ public class PluginInitializationService {
         runtime.markEnableFailed();
         Extensions.stopBackgroundService();
         TickTimeMonitor.shutdown();
+        ConsumerQueueAlert.shutdown();
         CacheHandler.stopThread(2000L);
         NetworkHandler.stopThreads(2000L);
         UpdateCheckService.reset();
@@ -218,6 +220,7 @@ public class PluginInitializationService {
 
         // Start tick time monitor (only used where native tick timings are unavailable)
         TickTimeMonitor.initialize(plugin);
+        ConsumerQueueAlert.initialize(plugin);
 
         // Start cache cleanup thread
         CacheHandler.startThread();

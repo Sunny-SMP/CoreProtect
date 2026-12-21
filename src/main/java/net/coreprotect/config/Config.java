@@ -50,6 +50,7 @@ public class Config {
             "unknown-logging",
             "maximum-pool-size",
             "use-mysql",
+            "consumer-queue-alert",
             "duckdb-consumer-delay",
             "duckdb-file",
             "sqlite-database",
@@ -152,6 +153,7 @@ public class Config {
     public int MAXIMUM_POOL_SIZE;
     public int CLICKHOUSE_PORT;
     public int CLICKHOUSE_CONSUMER_DELAY = 2500;
+    public int CONSUMER_QUEUE_ALERT;
     public int DUCKDB_CONSUMER_DELAY = 2500;
     public int MYSQL_PORT;
     public int DEFAULT_RADIUS;
@@ -302,6 +304,7 @@ public class Config {
         this.CLICKHOUSE_PORT = (clickHousePort < 1 || clickHousePort > 65535) ? 8123 : clickHousePort;
         this.CLICKHOUSE_CONSUMER_DELAY = Math.min(5000,
                 Math.max(250, this.getInt("clickhouse-consumer-delay", 2500)));
+        this.CONSUMER_QUEUE_ALERT = this.getInt("consumer-queue-alert", 0);
         this.CLICKHOUSE_DATABASE = this.getString("clickhouse-database");
         this.CLICKHOUSE_USERNAME = this.getCredentialString("clickhouse-username");
         this.CLICKHOUSE_PASSWORD = this.getCredentialString("clickhouse-password");
