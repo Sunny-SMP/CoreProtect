@@ -58,6 +58,7 @@ permissions:
             coreprotect.networking: true
             coreprotect.migrate: true
             coreprotect.give: false
+            coreprotect.dev: false
     coreprotect.co:
         description: Has permission to access the CoreProtect /co command
         default: true
@@ -158,4 +159,7 @@ permissions:
         default: op
     coreprotect.give:
         description: Has permission to use the give command
+        default: false
+    coreprotect.dev:
+        description: Receives an alert when the consumer queue is too large
         default: false

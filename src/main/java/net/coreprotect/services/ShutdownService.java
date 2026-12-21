@@ -8,6 +8,7 @@ import net.coreprotect.CoreProtect;
 import net.coreprotect.command.PurgeCommand;
 import net.coreprotect.config.ConfigHandler;
 import net.coreprotect.consumer.Consumer;
+import net.coreprotect.consumer.ConsumerQueueAlert;
 import net.coreprotect.consumer.process.Process;
 import net.coreprotect.database.DuckDBRecovery;
 import net.coreprotect.language.Phrase;
@@ -123,6 +124,7 @@ public class ShutdownService {
                 }
                 DuckDBRecovery.shutdown(runtime);
                 TickTimeMonitor.shutdown();
+                ConsumerQueueAlert.shutdown();
                 CacheHandler.stopThread(2000L);
                 NetworkHandler.stopThreads(2000L);
                 UpdateCheckService.reset();
