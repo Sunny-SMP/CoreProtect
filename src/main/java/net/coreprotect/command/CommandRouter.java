@@ -61,6 +61,8 @@ public final class CommandRouter {
                 (sender, command, label, fullArgs) -> TeleportCommand.runCommand(sender, label, sender.hasPermission("coreprotect.teleport"), fullArgs)));
         router.register(new SimpleSubcommand("status", Set.of("stats", "version"), "coreprotect.status",
                 (sender, command, label, fullArgs) -> StatusCommand.runCommand(sender, sender.hasPermission("coreprotect.status"), fullArgs)));
+        router.register(new SimpleSubcommand("clickhouse", Set.of("ch"), "coreprotect.status",
+                (sender, command, label, fullArgs) -> ClickHouseCommand.runCommand(sender, label, sender.hasPermission("coreprotect.status"), fullArgs)));
         router.register(new SimpleSubcommand("reload", Collections.emptySet(), "coreprotect.reload",
                 (sender, command, label, fullArgs) -> ReloadCommand.runCommand(sender, sender.hasPermission("coreprotect.reload"), fullArgs)));
         router.register(new SimpleSubcommand("consumer", Collections.emptySet(), "coreprotect.consumer",
