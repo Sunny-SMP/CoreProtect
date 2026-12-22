@@ -34,7 +34,8 @@ old behavior.
 
 - Placeholders: `{world}`, `{x}`, `{y}`, `{z}`.
 - Example: `tppos {x} {y} {z} {world}`.
-- Code: `Config`, `ChatUtils.getCoordinateComponent`.
+- Applies to chat output and to the lookup and inspector dialogs.
+- Code: `Config`, `ChatUtils.getTeleportCommand`, `TeleportCommand.teleportFromUi`.
 
 ### Tab completion rewrite (`efc30a48`)
 

@@ -17,11 +17,13 @@ import net.coreprotect.command.ui.TeleportUi;
 import net.coreprotect.command.ui.UiContext;
 import net.coreprotect.command.ui.UiDeliveryMode;
 import net.coreprotect.command.ui.UiFlag;
+import net.coreprotect.config.Config;
 import net.coreprotect.language.Phrase;
 import net.coreprotect.paper.PaperAdapter;
 import net.coreprotect.thread.Scheduler;
 import net.coreprotect.utility.Chat;
 import net.coreprotect.utility.ChatMessage;
+import net.coreprotect.utility.ChatUtils;
 import net.coreprotect.utility.Color;
 import net.coreprotect.utility.Teleport;
 import net.coreprotect.utility.WorldUtils;
@@ -121,7 +123,7 @@ public class TeleportCommand {
         return null;
     }
 
-    public static void teleportFromUi(Player player, String label, int wid, double x, double y, double z) {
+    public static void teleportFromUi(Player player, String label, int wid, int x, int y, int z) {
         if (player == null) {
             return;
         }
@@ -129,12 +131,16 @@ public class TeleportCommand {
             PaperAdapter.ADAPTER.closeUi(player);
         }
         String safeLabel = (label == null || label.trim().isEmpty()) ? "co" : label.trim();
+        if (!Config.getGlobal().TELEPORT_COMMAND.isEmpty()) {
+            player.performCommand(ChatUtils.getTeleportCommand(safeLabel, wid, x, y, z).substring(1));
+            return;
+        }
         String[] args = new String[] {
                 "teleport",
                 "wid:" + wid,
-                Double.toString(x),
-                Double.toString(y),
-                Double.toString(z)
+                Double.toString(x + 0.50),
+                Integer.toString(y),
+                Double.toString(z + 0.50)
         };
         runCommand(player, safeLabel, player.hasPermission("coreprotect.teleport"), args);
     }

@@ -43,17 +43,24 @@ public class ChatUtils {
         return "(x" + x + "/y" + y + "/z" + z + world + ")";
     }
 
+    /**
+     * Builds the command that teleports to the center of a block, including the leading slash.
+     * Uses the "teleport-command" option if set, otherwise "/co teleport".
+     */
+    public static String getTeleportCommand(final String label, final int worldId, final int x, final int y, final int z) {
+        final DecimalFormat decimalFormat = COORDINATE_DECIMAL_FORMAT.get();
+        final String blockX = decimalFormat.format(x + 0.50);
+        final String blockZ = decimalFormat.format(z + 0.50);
+        final String teleportCommand = Config.getGlobal().TELEPORT_COMMAND;
+        if (teleportCommand.isEmpty()) {
+            return "/" + label + " teleport wid:" + worldId + " " + blockX + " " + y + " " + blockZ;
+        }
+        return "/" + teleportCommand.replace("{world}", WorldUtils.getWorldName(worldId)).replace("{x}", blockX).replace("{y}", Integer.toString(y)).replace("{z}", blockZ);
+    }
+
     private static String getCoordinateComponent(String command, int worldId, int x, int y, int z, String display) {
         StringBuilder message = new StringBuilder(Chat.COMPONENT_TAG_OPEN + Chat.COMPONENT_COMMAND);
-        DecimalFormat decimalFormat = COORDINATE_DECIMAL_FORMAT.get();
-        String teleportCommand = Config.getGlobal().TELEPORT_COMMAND;
-        String commandText;
-        if (teleportCommand.isEmpty()) {
-            commandText = "/" + command + " teleport wid:" + worldId + " " + decimalFormat.format(x + 0.50) + " " + y + " " + decimalFormat.format(z + 0.50);
-        }
-        else {
-            commandText = "/" + teleportCommand.replace("{world}", WorldUtils.getWorldName(worldId)).replace("{x}", decimalFormat.format(x + 0.50)).replace("{y}", Integer.toString(y)).replace("{z}", decimalFormat.format(z + 0.50));
-        }
+        String commandText = getTeleportCommand(command, worldId, x, y, z);
         message.append("|").append(Chat.escapeComponent(commandText)).append("|");
         message.append(Chat.escapeComponentTags(display));
 

@@ -422,14 +422,12 @@ public final class InspectorUiSupport {
         if (!canTeleport) {
             return UiBodyLine.of(bannerPrefix + " " + Color.GREY + coordsDisplay);
         }
-        double tx = x + 0.50;
-        double tz = z + 0.50;
         String safeLabel = (label == null || label.trim().isEmpty()) ? "co" : label.trim();
-        String teleportCmd = "/" + safeLabel + " teleport wid:" + wid + " " + tx + " " + y + " " + tz;
+        String teleportCmd = ChatUtils.getTeleportCommand(safeLabel, wid, x, y, z);
         UiInlineAction tpAction = UiInlineAction.of(
                 Color.GREY + coordsDisplay,
                 Color.GREY + StringUtils.hoverCommandFilter(teleportCmd),
-                UiAction.callback((clicker, ignored) -> TeleportCommand.teleportFromUi(clicker, safeLabel, wid, tx, y, tz)));
+                UiAction.callback((clicker, ignored) -> TeleportCommand.teleportFromUi(clicker, safeLabel, wid, x, y, z)));
         return UiBodyLine.of(bannerPrefix + " ", null, Collections.singletonList(tpAction));
     }
 
