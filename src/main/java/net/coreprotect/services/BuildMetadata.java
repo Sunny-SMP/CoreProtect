@@ -18,7 +18,7 @@ public final class BuildMetadata {
     private final String editionBranch;
     private final String validationError;
 
-    private BuildMetadata(String pluginVersion, String editionBranch, String validationError) {
+    private BuildMetadata(final String pluginVersion, final String editionBranch, final String validationError) {
         this.pluginVersion = pluginVersion;
         this.editionBranch = editionBranch;
         this.validationError = validationError;
@@ -32,43 +32,50 @@ public final class BuildMetadata {
         return DEFAULT.editionBranch;
     }
 
-    /** Short git commit the jar was built from, or "unknown" when unavailable. */
+    /**
+     * Short git commit the jar was built from, or "unknown" when unavailable.
+     */
     public static String commit() {
         return value("coreprotect.commit");
     }
 
-    /** Git commit date of the build commit, or "unknown" when unavailable. */
+    /**
+     * Git commit date of the build commit, or "unknown" when unavailable.
+     */
     public static String commitTime() {
         return value("coreprotect.commit.time");
     }
 
-    /** True when the working tree had uncommitted changes at build time. */
+    /**
+     * True when the working tree had uncommitted changes at build time.
+     */
     public static boolean dirty() {
         return Boolean.parseBoolean(value("coreprotect.dirty"));
     }
 
-    /** One-line summary for the startup log. */
+    /**
+     * One-line summary for the startup log.
+     */
     public static String summary() {
-        String version = pluginVersion().isEmpty() ? "unknown" : pluginVersion();
-        String branch = editionBranch().isEmpty() ? "none" : editionBranch().substring(1);
+        final String version = pluginVersion().isEmpty() ? "unknown" : pluginVersion();
+        final String branch = editionBranch().isEmpty() ? "none" : editionBranch().substring(1);
         return "Build: v" + version + ", branch " + branch + ", commit " + commit() + (dirty() ? "-dirty" : "")
                 + ", committed " + commitTime();
     }
 
-    private static String value(String key) {
-        String value = trimToNull(PROPERTIES.getProperty(key));
+    private static String value(final String key) {
+        final String value = trimToNull(PROPERTIES.getProperty(key));
         return value == null || isUnfilteredPlaceholder(value) ? "unknown" : value;
     }
 
-    private static Properties loadProperties(ClassLoader classLoader) {
-        Properties properties = new Properties();
+    private static Properties loadProperties(final ClassLoader classLoader) {
+        final Properties properties = new Properties();
         if (classLoader != null) {
-            try (InputStream stream = classLoader.getResourceAsStream(BUILD_PROPERTIES)) {
+            try (final InputStream stream = classLoader.getResourceAsStream(BUILD_PROPERTIES)) {
                 if (stream != null) {
                     properties.load(stream);
                 }
-            }
-            catch (IOException | IllegalArgumentException e) {
+            } catch (final IOException | IllegalArgumentException e) {
                 // Build info is informational only.
             }
         }
@@ -84,55 +91,53 @@ public final class BuildMetadata {
     }
 
     String getPluginVersion() {
-        return pluginVersion;
+        return this.pluginVersion;
     }
 
     String getEditionBranch() {
-        return editionBranch;
+        return this.editionBranch;
     }
 
     String getValidationError() {
-        return validationError;
+        return this.validationError;
     }
 
     boolean isMetadataValid() {
-        return validationError == null;
+        return this.validationError == null;
     }
 
-    static BuildMetadata fromClassLoader(ClassLoader classLoader) {
+    static BuildMetadata fromClassLoader(final ClassLoader classLoader) {
         if (classLoader == null) {
             return new BuildMetadata("", "", "Missing build metadata resource: " + BUILD_PROPERTIES);
         }
-        try (InputStream stream = classLoader.getResourceAsStream(BUILD_PROPERTIES)) {
+        try (final InputStream stream = classLoader.getResourceAsStream(BUILD_PROPERTIES)) {
             return fromStream(stream);
-        }
-        catch (IOException | IllegalArgumentException e) {
+        } catch (final IOException | IllegalArgumentException e) {
             return new BuildMetadata("", "", "Failed to load build metadata resource: " + BUILD_PROPERTIES);
         }
     }
 
-    static BuildMetadata fromStream(InputStream stream) {
+    static BuildMetadata fromStream(final InputStream stream) {
         if (stream == null) {
             return new BuildMetadata("", "", "Missing build metadata resource: " + BUILD_PROPERTIES);
         }
         try {
-            Properties properties = new Properties();
+            final Properties properties = new Properties();
             properties.load(stream);
             return fromProperties(properties);
-        }
-        catch (IOException | IllegalArgumentException e) {
+        } catch (final IOException | IllegalArgumentException e) {
             return new BuildMetadata("", "", "Failed to load build metadata resource: " + BUILD_PROPERTIES);
         }
     }
 
-    static BuildMetadata fromProperties(Properties properties) {
+    static BuildMetadata fromProperties(final Properties properties) {
         if (properties == null) {
             return new BuildMetadata("", "", "Missing build metadata properties");
         }
-        String rawBranch = trimToNull(properties.getProperty(EDITION_BRANCH_KEY));
-        String branch = normalizeBranch(rawBranch);
+        final String rawBranch = trimToNull(properties.getProperty(EDITION_BRANCH_KEY));
+        final String branch = normalizeBranch(rawBranch);
 
-        String version = trimToNull(properties.getProperty(PLUGIN_VERSION_KEY));
+        final String version = trimToNull(properties.getProperty(PLUGIN_VERSION_KEY));
         if (version == null) {
             return new BuildMetadata("", branch, "Missing build metadata property: " + PLUGIN_VERSION_KEY);
         }
@@ -148,7 +153,7 @@ public final class BuildMetadata {
         return new BuildMetadata(version, branch, null);
     }
 
-    private static String normalizeBranch(String branch) {
+    private static String normalizeBranch(final String branch) {
         if (branch == null) {
             return "";
         }
@@ -162,36 +167,34 @@ public final class BuildMetadata {
         return "-" + trimmed;
     }
 
-    private static boolean isUnfilteredPlaceholder(String value) {
+    private static boolean isUnfilteredPlaceholder(final String value) {
         return value.startsWith("${") && value.endsWith("}");
     }
 
-    private static String trimToNull(String value) {
+    private static String trimToNull(final String value) {
         if (value == null) {
             return null;
         }
-        String trimmed = value.trim();
+        final String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
     }
 
-    private static boolean hasPositiveNumericComponent(String version) {
+    private static boolean hasPositiveNumericComponent(final String version) {
         String numeric = version;
-        int dash = numeric.indexOf('-');
-        int plus = numeric.indexOf('+');
+        final int dash = numeric.indexOf('-');
+        final int plus = numeric.indexOf('+');
         int cut = -1;
         if (dash >= 0 && plus >= 0) {
             cut = Math.min(dash, plus);
-        }
-        else if (dash >= 0) {
+        } else if (dash >= 0) {
             cut = dash;
-        }
-        else if (plus >= 0) {
+        } else if (plus >= 0) {
             cut = plus;
         }
         if (cut >= 0) {
             numeric = numeric.substring(0, cut);
         }
-        for (String part : numeric.split("\\.")) {
+        for (final String part : numeric.split("\\.")) {
             for (int i = 0; i < part.length(); i++) {
                 if (part.charAt(i) != '0') {
                     return true;
