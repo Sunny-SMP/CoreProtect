@@ -4,8 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -89,8 +87,6 @@ import net.coreprotect.utility.LookupThrottle;
 public class StandardLookupThread implements Runnable {
     private static final int SUMMARY_QUERY_TIMEOUT_SECONDS = 30;
     private static final AtomicBoolean SUMMARY_LOOKUP_ACTIVE = new AtomicBoolean(false);
-    private static final DecimalFormatSymbols ROOT_DECIMAL_SYMBOLS = DecimalFormatSymbols.getInstance(Locale.ROOT);
-    private static final ThreadLocal<DecimalFormat> COORDINATE_DECIMAL_FORMAT = ThreadLocal.withInitial(() -> new DecimalFormat("#.##", ROOT_DECIMAL_SYMBOLS));
 
     private final CommandSender player;
     private final Command command;
@@ -983,14 +979,11 @@ public class StandardLookupThread implements Runnable {
         if (!canTeleport) {
             return UiBodyLine.of(Color.WHITE + safePad + Color.GREY + "^ " + Color.ITALIC + coordsDisplay + trailing);
         }
-        DecimalFormat decimalFormat = COORDINATE_DECIMAL_FORMAT.get();
-        double tx = dataX + 0.50;
-        double tz = dataZ + 0.50;
-        String teleportCmd = "/" + commandLabel + " teleport wid:" + wid + " " + decimalFormat.format(tx) + " " + dataY + " " + decimalFormat.format(tz);
+        String teleportCmd = ChatUtils.getTeleportCommand(commandLabel, wid, dataX, dataY, dataZ);
         UiInlineAction coordAction = UiInlineAction.of(
                 Color.GREY + Color.ITALIC + coordsDisplay,
                 Color.GREY + StringUtils.hoverCommandFilter(teleportCmd),
-                UiAction.callback((clicker, ignored) -> TeleportCommand.teleportFromUi(clicker, commandLabel, wid, tx, dataY, tz)));
+                UiAction.callback((clicker, ignored) -> TeleportCommand.teleportFromUi(clicker, commandLabel, wid, dataX, dataY, dataZ)));
         String suffixMarkup = trailing.isEmpty() ? null : Color.GREY + Color.ITALIC + trailing;
         return UiBodyLine.of(Color.WHITE + safePad + Color.GREY + "^ ", null, Collections.singletonList(coordAction), suffixMarkup);
     }
