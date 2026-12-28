@@ -68,8 +68,13 @@ of the internal entity ID.
 
 The build embeds the git commit, commit time and dirty flag in
 `coreprotect-build.properties` (via `git-commit-id-maven-plugin`). The plugin
-logs a one-line build summary at startup. Code: `services/BuildMetadata`,
-`PluginInitializationService`.
+logs a one-line build summary at startup.
+
+`/co status` (alias `/co version`) shows the commit and branch next to the version,
+such as `CoreProtect v25.0 (commit 1a2b3c4, sunny).` A commit ending in `-dirty`
+means the jar was built with uncommitted changes.
+
+Code: `services/BuildMetadata`, `PluginInitializationService`, `StatusCommand`.
 
 ### ClickHouse migration and startup timing
 

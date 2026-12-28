@@ -156,7 +156,9 @@ public class StatusCommand {
                 version = "";
             }
             String versionSuffix = version.isEmpty() ? "" : " v" + version;
-            String versionLine = Color.DARK_AQUA + Phrase.build(Phrase.STATUS_VERSION, Color.WHITE, ConfigHandler.EDITION_NAME + versionSuffix + ".") + versionCheck;
+            final String commitLabel = BuildMetadata.commitLabel();
+            final String commitSuffix = commitLabel.isEmpty() ? "" : " (" + commitLabel + ")";
+            String versionLine = Color.DARK_AQUA + Phrase.build(Phrase.STATUS_VERSION, Color.WHITE, ConfigHandler.EDITION_NAME + versionSuffix + commitSuffix + ".") + versionCheck;
 
             String donationKey = NetworkHandler.donationKey();
             String licenseLine;

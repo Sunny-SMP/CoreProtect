@@ -63,6 +63,20 @@ public final class BuildMetadata {
                 + ", committed " + commitTime();
     }
 
+    /**
+     * Commit and branch for the status command, such as "commit 1a2b3c4, sunny". Empty when the commit is unknown.
+     */
+    public static String commitLabel() {
+        return commitLabel(commit(), dirty(), editionBranch());
+    }
+
+    static String commitLabel(final String commit, final boolean dirty, final String editionBranch) {
+        if ("unknown".equals(commit)) {
+            return "";
+        }
+        return "commit " + commit + (dirty ? "-dirty" : "") + (editionBranch.isEmpty() ? "" : ", " + editionBranch.substring(1));
+    }
+
     private static String value(final String key) {
         final String value = trimToNull(PROPERTIES.getProperty(key));
         return value == null || isUnfilteredPlaceholder(value) ? "unknown" : value;
