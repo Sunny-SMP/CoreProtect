@@ -67,7 +67,7 @@ public final class ConsumerQueueAlert {
             return;
         }
 
-        // Items stay queued until they are committed, so a write that is stuck counts here. /co status leaves it out.
+        // Items stay queued until they are committed, so a write that is stuck counts here. /co status also adds pending rollback updates.
         final int queued = Consumer.getConsumerSize(0) + Consumer.getConsumerSize(1);
         if (queued <= limit) {
             return;

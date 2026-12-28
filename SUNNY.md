@@ -122,7 +122,8 @@ applies a change.
   goes out while the consumer or the server thread is stuck. It repeats at most
   once a minute while the queue is over the limit.
 - The count includes items that are being written but are not committed yet.
-  `/co status` leaves those out, so it can show a lower number.
+  `/co status` also adds rollback updates that are still waiting to be written, so
+  it can show a higher number.
 
 Code: `ConsumerQueueAlert`, `Config`.
 
