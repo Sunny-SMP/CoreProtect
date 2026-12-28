@@ -175,7 +175,9 @@ public class BlockLookup {
                     }
 
                     target = InspectorLookup.displayTarget(target);
-                    String dataText = (!entityRow && resultData > 0) ? Integer.toString(resultData) : null;
+                    final String spawnerMob = entityRow ? null : SpawnerLookup.mobType(resultType, resultData);
+                    final String displayName = SpawnerLookup.displayName(target, spawnerMob);
+                    String dataText = spawnerMob != null ? spawnerMob : (!entityRow && resultData > 0) ? Integer.toString(resultData) : null;
                     String tooltip = ChatUtils.buildDetailsTooltip(null, tooltipType, null, dataText, rbFormat.length() > 0);
 
                     String coordinateInfo = "";
@@ -188,7 +190,7 @@ public class BlockLookup {
                             coordinateInfo = ChatUtils.getCoordinateTooltip(originWorldId, originX, originY, originZ, Phrase.build(Phrase.LOOKUP_ENTITY_ORIGIN), true);
                         }
                     }
-                    resultTextBuilder.append(timeAgo + " " + tag + " ").append(Phrase.build(phrase, Color.DARK_AQUA + rbFormat + resultUser + Color.WHITE + rbFormat, ChatUtils.createTooltip(Color.DARK_AQUA + rbFormat + target, tooltip) + Color.WHITE + coordinateInfo, selector)).append("\n");
+                    resultTextBuilder.append(timeAgo + " " + tag + " ").append(Phrase.build(phrase, Color.DARK_AQUA + rbFormat + resultUser + Color.WHITE + rbFormat, ChatUtils.createTooltip(Color.DARK_AQUA + rbFormat + displayName, tooltip) + Color.WHITE + coordinateInfo, selector)).append("\n");
                     PluginChannelListener.getInstance().sendData(commandSender, resultTime, phrase, selector, resultUser, target, -1, x, y, z, worldId, rbFormat, false, tag.contains("+"));
                 }
             }

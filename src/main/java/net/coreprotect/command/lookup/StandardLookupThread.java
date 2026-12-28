@@ -43,6 +43,7 @@ import net.coreprotect.database.Database;
 import net.coreprotect.database.Lookup;
 import net.coreprotect.database.LookupRaw;
 import net.coreprotect.database.lookup.EntityInteractionLookup;
+import net.coreprotect.database.lookup.SpawnerLookup;
 import net.coreprotect.database.rollback.RollbackUtil;
 import net.coreprotect.database.statement.EntitySpawnStatement;
 import net.coreprotect.database.lookup.SignMessageLookup;
@@ -815,12 +816,14 @@ public class StandardLookupThread implements Runnable {
                                     }
                                     String blockData = (data.length > 12 && data[12] != null && !data[12].isEmpty()) ? data[12] : null;
                                     boolean nonEntityBlock = !entityInteraction && daction != LookupActions.ENTITY_KILL && daction != LookupActions.ENTITY_SPAWN;
-                                    String dataText = blockData != null ? blockData : (nonEntityBlock && ddata > 0 ? Integer.toString(ddata) : null);
+                                    final String spawnerMob = nonEntityBlock ? SpawnerLookup.mobType(dtype, ddata) : null;
+                                    final String displayName = SpawnerLookup.displayName(dname, spawnerMob);
+                                    String dataText = spawnerMob != null ? spawnerMob : blockData != null ? blockData : (nonEntityBlock && ddata > 0 ? Integer.toString(ddata) : null);
                                     String tooltip = ChatUtils.buildDetailsTooltip(null, tooltipType, null, dataText, !rbd.isEmpty());
-                                    String chatRow = timeago + " " + tag + " " + Phrase.build(phrase, Color.DARK_AQUA + rbd + dplayer + Color.WHITE + rbd, ChatUtils.createTooltip(Color.DARK_AQUA + rbd + dname, tooltip) + Color.WHITE, selector);
+                                    String chatRow = timeago + " " + tag + " " + Phrase.build(phrase, Color.DARK_AQUA + rbd + dplayer + Color.WHITE + rbd, ChatUtils.createTooltip(Color.DARK_AQUA + rbd + displayName, tooltip) + Color.WHITE, selector);
                                     if (dialogMode) {
                                         chatLines.add(LookupResultUi.ChatLine.component(chatRow));
-                                        String uiRow = timeago + " " + tag + " " + Phrase.build(phrase, Color.DARK_AQUA + rbd + Chat.escapeComponentTags(dplayer) + Color.WHITE + rbd, ChatUtils.createTooltip(Color.DARK_AQUA + rbd + dname, tooltip) + Color.WHITE, selector);
+                                        String uiRow = timeago + " " + tag + " " + Phrase.build(phrase, Color.DARK_AQUA + rbd + Chat.escapeComponentTags(dplayer) + Color.WHITE + rbd, ChatUtils.createTooltip(Color.DARK_AQUA + rbd + displayName, tooltip) + Color.WHITE, selector);
                                         rowSpecs.add(new LookupResultUi.DetailRowSpec(uiRow, null, Collections.emptyList(), null));
                                     }
                                     else {

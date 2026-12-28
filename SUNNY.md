@@ -52,6 +52,16 @@ old behavior.
 - `LEGACY_` materials are skipped, including in the shelf fallback. The legacy
   `getMaterial(name, true)` fallback is gone, so legacy material support is no longer loaded.
 
+### Spawner type in lookups
+
+`/co lookup` and the block inspector name the mob of a placed or broken spawner,
+such as `zombie spawner`. The hover text shows `Data: minecraft:zombie` instead
+of the internal entity ID.
+
+- Works for rows logged before this change, because the ID was already stored.
+- Spawners logged without a mob, or with an ID that is not known, still show as `spawner`.
+- Code: `SpawnerLookup`, `StandardLookupThread`, `BlockLookup`.
+
 ## Diagnostics
 
 ### Build info at startup (`47c0ac66`)
