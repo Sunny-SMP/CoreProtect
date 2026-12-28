@@ -9,7 +9,7 @@ List the fork's commits with `git log <upstream-master>..sunny`.
 
 ## Features
 
-### `#players` filter (`13a50747`, `4cf2f289`)
+### `#players` filter
 
 Adds a `#players` hashtag (alias `#playeronly`) and an `e:#*` exclude for
 `lookup`, `rollback` and `restore`. Both leave out every user without a UUID,
@@ -20,13 +20,13 @@ such as `#hopper`, `#tnt`, or names logged through the API.
 - New helper `model/lookup/NonPlayerUsers`.
 - Documented in `docs/commands.md` and `docs/api/version/v7.md`.
 
-### `a:death` lookup action (`4cf2f289`, `3fe141aa`)
+### `a:death` lookup action
 
 Restores `a:death` support, which upstream dropped. Lives in `ActionParser`,
-`LookupActions` and `LookupCommand`. `3fe141aa` fixes the incompatibility check
+`LookupActions` and `LookupCommand`. A later commit fixes the incompatibility check
 after an upstream rebase.
 
-### Configurable teleport command (`05e928db`)
+### Configurable teleport command
 
 New `teleport-command` config option. Clicking coordinates in lookup results
 runs this command instead of `/co teleport`. Empty (the default) keeps the
@@ -37,7 +37,7 @@ old behavior.
 - Applies to chat output and to the lookup and inspector dialogs.
 - Code: `Config`, `ChatUtils.getTeleportCommand`, `TeleportCommand.teleportFromUi`.
 
-### Tab completion rewrite (`efc30a48`)
+### Tab completion rewrite
 
 `TabHandler` is largely rewritten.
 
@@ -64,14 +64,14 @@ of the internal entity ID.
 
 ## Diagnostics
 
-### Build info at startup (`47c0ac66`)
+### Build info at startup
 
 The build embeds the git commit, commit time and dirty flag in
 `coreprotect-build.properties` (via `git-commit-id-maven-plugin`). The plugin
 logs a one-line build summary at startup. Code: `services/BuildMetadata`,
 `PluginInitializationService`.
 
-### ClickHouse migration and startup timing (`6440418f`, `8193856b`)
+### ClickHouse migration and startup timing
 
 - Each migration statement is timed.
 - The log shows the schema version found, the target version, and when the v6
@@ -167,7 +167,7 @@ row's time, world, x and z, which are part of the table's sorting key.
 
 ## Build
 
-### Maven update (`9331d3ff`)
+### Maven update
 
 - Dependency versions moved into `<properties>`. Newer Paper API, FAWE, HikariCP,
   ClickHouse client, AdvancedChestsAPI and log4j. log4j is now `provided`.
@@ -179,7 +179,7 @@ row's time, world, x and z, which are part of the table's sorting key.
 - Bytecode target stays Java 11, but building needs JDK 25 because `paper-api`
   is Java 25 bytecode.
 
-### Branch name (`5d48bf93`, `5ebdf3c5`)
+### Branch name
 
 `project.branch` is `sunny`. An empty branch is a release build. Any other
 value makes the build a `-dev` pre-release, which sorts below a plain `25.0`
@@ -189,6 +189,7 @@ by a release build, so the branch is named `sunny` (earlier commit used
 
 ## Maintenance notes
 
-- `docs/commands.md` uses CRLF line endings upstream (`1aa5187f` restored them).
+- Don't cite fork commit hashes in this file. Every rebase replaces them.
+- `docs/commands.md` uses CRLF line endings upstream.
   Edits must keep the bytes as they are.
 - Upstream gitignores `mvnw`/`mvnw.cmd` and `src/test`. Don't commit either.
