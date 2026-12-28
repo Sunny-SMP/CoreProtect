@@ -106,6 +106,16 @@ The server figures come from `system.parts`, `system.mutations`,
 database whose names start with the prefix. Code: `command/ClickHouseCommand`,
 `CommandRouter`.
 
+### `/co dev` ID lookup
+
+`/co dev [type] <id>` names what an internal database ID stands for, for example
+`/co dev mob 4098`. Types: `mob`, `block`, `blockdata`, `painting`, `world`, `user`.
+
+- Each type counts its IDs separately. Without a type, every match is shown.
+- It needs `coreprotect.dev`, which has to be given explicitly: neither ops nor
+  `coreprotect.*` include it. The console can always use it.
+- Code: `DevCommand`, `CommandRouter`, `TabHandler`.
+
 ### Slow ClickHouse work
 
 Lines starting with `[ClickHouse slow]` show what is taking time:

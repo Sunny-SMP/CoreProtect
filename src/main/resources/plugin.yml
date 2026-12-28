@@ -161,5 +161,5 @@ permissions:
         description: Has permission to use the give command
         default: false
     coreprotect.dev:
-        description: Receives an alert when the consumer queue is too large
+        description: Has permission to use the dev command and receives an alert when the consumer queue is too large
         default: false

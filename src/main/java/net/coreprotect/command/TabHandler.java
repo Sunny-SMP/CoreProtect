@@ -608,6 +608,9 @@ public class TabHandler implements TabCompleter {
             }
             return StringUtil.copyPartialMatches(argument1, completions, new ArrayList<>(completions.size()));
         }
+        else if (argument0.equals("dev") && canUseSubcommand(sender, "dev")) {
+            return StringUtil.copyPartialMatches(argument1, DevCommand.typeNames(), new ArrayList<>());
+        }
         else if (hasLookupCommand(argument0, sender)) {
             List<String> completions = new ArrayList<>(filterParams(true, argument0, argument1, paramState));
             completions.addAll(Bukkit.getOnlinePlayers().stream().filter(player -> player.getName().toLowerCase(Locale.ROOT).startsWith(argument1)).map(Player::getName).collect(Collectors.toList()));
