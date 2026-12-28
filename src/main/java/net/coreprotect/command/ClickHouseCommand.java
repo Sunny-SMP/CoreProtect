@@ -3,7 +3,6 @@ package net.coreprotect.command;
 import net.coreprotect.config.Config;
 import net.coreprotect.config.ConfigHandler;
 import net.coreprotect.consumer.Consumer;
-import net.coreprotect.consumer.process.Process;
 import net.coreprotect.database.Database;
 import net.coreprotect.database.DatabaseType;
 import net.coreprotect.database.clickhouse.ClickHouseDatabase;
@@ -110,16 +109,8 @@ public final class ClickHouseCommand {
         if (!Consumer.isRunning()) {
             return Color.RED + "not running";
         }
-        final int queued;
-        final int processing = Process.getCurrentConsumerSize();
-        if (processing == 0) {
-            queued = Consumer.getConsumerSize(0) + Consumer.getConsumerSize(1);
-        } else {
-            final int consumerId = (Consumer.currentConsumer == 1) ? 1 : 0;
-            queued = Consumer.getConsumerSize(consumerId) + processing;
-        }
         final String state = ConfigHandler.pauseConsumer ? Color.RED + "paused" + Color.WHITE : "running";
-        return state + ", " + String.format(Locale.ROOT, "%,d", queued) + " queued, " + config.CLICKHOUSE_CONSUMER_DELAY + "ms delay";
+        return state + ", " + String.format(Locale.ROOT, "%,d", Consumer.getPendingCount()) + " queued, " + config.CLICKHOUSE_CONSUMER_DELAY + "ms delay";
     }
 
     private static void serverLines(final Connection connection, final List<String> lines) throws SQLException {
